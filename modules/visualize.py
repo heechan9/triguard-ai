@@ -527,16 +527,49 @@ def render_scenario(scenario_df: pd.DataFrame, region: str):
 # ML 예측 결과 시각화
 # ─────────────────────────────────────────────
 
-def render_ml_prediction(pred_df: pd.DataFrame, cv_score: float):
-    st.metric("모델 교차검증 정확도 (5-fold)", f"{cv_score*100:.1f}%")
-    st.caption("실데이터 14개 + 시뮬레이션 300개 증강 학습 기준")
+def render_ml_prediction(pred_df: pd.DataFrame, report: dict):
+    """Separate held-out agreement from the final fit on the same inputs."""
+    def pct(x):
+        return "평가 불가" if x is None else f"{100*x:.2f}%"
 
-    display = pred_df.copy()
-    def color_grade(val):
-        return GRADE_BG.get(val, "")
+    if report["missing"]:
+        st.warning("학습 자료가 없는 등급은 평가 불가입니다. 해당 등급: " + ", ".join(report["missing"]))
+    synthetic_only = [g for g, n in report["supplied"].items() if not n and report["synthetic"][g]]
+    if synthetic_only:
+        st.info("합성 자료에만 있는 등급은 입력 자료에서 검증할 수 없습니다. " + ", ".join(synthetic_only))
+    st.caption("규칙 등급 재현 실험입니다. 독립된 사후 사건에 대한 성능은 확인되지 않았습니다.")
+    rows = []
+    for grade, count in report["supplied"].items():
+        row = {"등급": grade, "입력 건수": count, "합성 건수": report["synthetic"][grade]}
+        for label, key in [("입력 재현율", "input_only"), ("혼합 재현율", "mixed")]:
+            part = report[key]
+            row[label] = pct(part["recall"][grade] if part else None)
+        rows.append(row)
+    st.dataframe(pd.DataFrame(rows), hide_index=True)
+    if report["folds"]:
+        comparisons = []
+        for label, key in [("입력 행만", "input_only"), ("입력 + 합성", "mixed")]:
+            part = report[key]
+            comparisons.append({
+                "검증 대상": label, "행 수": part["rows"], "모델 일치율": pct(part["accuracy"]),
+                "다수 등급 기준": pct(part["baseline"]), "세 등급 균형 정확도": pct(part["balanced_three"]),
+            })
+        st.dataframe(pd.DataFrame(comparisons), hide_index=True)
+        st.caption(f'{report["folds"]}겹 교차검증 · 각 행을 학습에서 제외했을 때의 판정을 합산했습니다. '
+                   '비교 기준은 각 학습 구간의 최다 등급입니다. 표본이 없는 등급은 평가할 수 없습니다.')
+    else:
+        st.info("입력에 두 등급 이상이 있고 관측된 각 등급에 두 건 이상이 필요합니다. 입력 또는 혼합 자료의 표본 부족으로 교차검증을 보류했습니다.")
 
-    styled = display.style.map(color_grade, subset=["예측등급"])
-    st.dataframe(styled, use_container_width=True)
+    with st.expander("학습 자료에 다시 적용한 결과"):
+        st.caption("학습된 등급 사이의 모델 출력 비율입니다. 실제 사건 확률로 해석할 수 없습니다.")
+        display = pred_df.copy()
+        for grade in report["supplied"]:
+            column = f"{grade}_확률"
+            display[column] = display[column].map(
+                lambda value: "평가 불가" if pd.isna(value) else f"{value:.1f}%")
+            display.rename(columns={column: f"{grade} 비율"}, inplace=True)
+        st.dataframe(display, hide_index=True)
+
 
 
 def render_feature_importance(feat_imp_df: pd.DataFrame):

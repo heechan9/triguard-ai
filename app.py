@@ -28,7 +28,7 @@ from modules.preprocess import (
     aggregate_disease_by_jibang,
 )
 from modules.ml_engine import (
-    train_risk_model,
+    train_with_validation,
     predict_risk,
     cross_agency_correlation,
     manpower_disease_trend,
@@ -431,7 +431,7 @@ with tab2:
     
     with st.spinner("ML 모델 분석 중..."):
         try:
-            model, scaler, feat_imp_df, cv_score = train_risk_model(result_df)
+            model, scaler, _, validation = train_with_validation(result_df)
             pred_df = predict_risk(model, scaler, result_df)
             cross_data = cross_agency_correlation(manpower_df, jibang_dc_df)
             anomaly_df = detect_anomaly_regions(result_df)
@@ -441,24 +441,11 @@ with tab2:
             ml_ok = False
     
     if ml_ok:
-        # 예측 결과 요약
-        merged_pred = result_df[["지방청", "통합Risk", "위험등급"]].merge(
-            pred_df[["지방청", "예측등급", "정상_확률", "주의_확률", "위험_확률"]],
-            on="지방청", how="left"
-        )
-        merged_pred["일치"] = merged_pred["위험등급"] == merged_pred["예측등급"]
-        
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            match_rate = (merged_pred["일치"].sum() / len(merged_pred) * 100)
-            st.metric("ML-Rule 정합성", f"{match_rate:.0f}%")
-            st.caption("Rule-based Risk Score 산출 결과와 ML 분류 결과 간 일치율이며, 실제 미래 예측 성능을 의미하지 않습니다.")
-        with col2:
-            st.metric("CV 정합성 점수", f"{cv_score:.2f}")
-        with col3:
-            if cross_data.get("correlation"):
-                st.metric("인력-감염병 상관계수", f"{cross_data['correlation']:.2f}")
-        
+        render_ml_prediction(pred_df, validation)
+        correlation = cross_data.get("correlation")
+        if pd.notna(correlation):
+            st.metric("인력-감염병 상관계수", f"{correlation:.2f}")
+
         # 이상 권역 표시
         st.caption("주요 위험 지표")
         col_anom1, col_anom2 = st.columns(2)
