@@ -6,6 +6,19 @@ import subprocess
 from pathlib import Path
 
 REPO_URL = 'https://github.com/heechan9/triguard-ai/blob/'
+STATIC_SUFFIXES = {'.html', '.css', '.js', '.csv', '.json', '.svg', '.png', '.jpg',
+                   '.jpeg', '.ico', '.webp', '.woff', '.woff2'}
+
+
+def check_static_files(root):
+    """Keep analysis code and package files outside the public statistics bundle."""
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError('Expected a static site directory')
+    for path in root.rglob('*'):
+        if path.is_symlink() or (not path.is_dir() and (
+                not path.is_file() or path.suffix.lower() not in STATIC_SUFFIXES)):
+            raise ValueError(f'Unexpected static site entry: {path.relative_to(root)}')
+
 
 def check_source(name, rows):
     if not rows or any(not isinstance(r, list) for r in rows):
@@ -62,6 +75,7 @@ def pin_links(output, rev):
             path.write_text(text.replace(REPO_URL+'main/', REPO_URL+rev+'/'),encoding='utf-8')
 
 def verify_release(output, agencies, rev):
+    check_static_files(output)
     # Structural equality is independent of the subsequently generated file hashes.
     expected = json.loads(json.dumps(agencies,ensure_ascii=False).replace(REPO_URL+'main/',REPO_URL+rev+'/'))
     actual = json.loads((output/'data/agencies.json').read_text())
