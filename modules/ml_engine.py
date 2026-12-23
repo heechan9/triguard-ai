@@ -6,13 +6,16 @@ TriGuard AI - ML 예측 엔진
 - 시계열 트렌드 분석
 """
 
+from numbers import Real
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-from sklearn.preprocessing import LabelEncoder, MinMaxScaler
-from sklearn.model_selection import cross_val_score
-from sklearn.inspection import permutation_importance
-import warnings as pywarnings
+from sklearn.preprocessing import MinMaxScaler
+from sklearn.model_selection import StratifiedKFold
+from sklearn.pipeline import make_pipeline
+
+from modules.risk_engine import GRADE_CAUTION, GRADE_DANGER
 
 
 # ─────────────────────────────────────────────
@@ -35,131 +38,137 @@ GRADE_REVERSE = {0: "정상", 1: "주의", 2: "위험"}
 
 
 def _encode_grades(series: pd.Series) -> np.ndarray:
-    return series.map(GRADE_ORDER).fillna(0).astype(int).values
+    if series.isna().any() or not series.isin(GRADE_ORDER).all():
+        raise ValueError("미확인 등급은 학습에 사용할 수 없습니다.")
+    return series.map(GRADE_ORDER).astype(int).to_numpy()
+
+
+def _features(frame):
+    if frame.empty or not frame.columns.is_unique or set(FEATURE_COLS) - set(frame):
+        raise ValueError("학습·분류에 필요한 열과 행을 확인하세요.")
+    inputs = frame[FEATURE_COLS]
+    for col in inputs:
+        if not inputs[col].map(lambda v: isinstance(v, Real) and not isinstance(v, bool)).all():
+            raise ValueError("모든 지표에 수치가 필요합니다.")
+    values = inputs.to_numpy(dtype=float)
+    if not np.isfinite(values).all() or (values < 0).any() or (values > 100).any():
+        raise ValueError("지표 범위는 0~100입니다.")
+    return values
+
+
+def _simulation(size, seed):
+    """Preserve the legacy development distribution and its simplified rule."""
+    if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+        raise ValueError("합성 행 수를 확인하세요.")
+    rng = np.random.default_rng(seed)
+    x = rng.uniform([0, 0, 0, 0, 0, 10, 15], [80, 60, 40, 30, 20, 80, 65], (size, 7))
+    return x, _simulation_grades(x)
+
+
+def _simulation_grades(x):
+    # This simplified label generator omits the population correction in risk_engine.
+    personnel = x[:, :5] @ np.array([.30, .25, .20, .10, .15])
+    totals = .4 * personnel + .4 * x[:, 5] + .2 * x[:, 6]
+    return np.digitize(totals, [GRADE_CAUTION, GRADE_DANGER])
+
+
+def _classifier(seed):
+    return RandomForestClassifier(n_estimators=200, max_depth=6, min_samples_leaf=3,
+                                  class_weight="balanced", random_state=seed)
+
+
+def _counts(y):
+    return {name: int(np.count_nonzero(y == i)) for i, name in GRADE_REVERSE.items()}
+
+
+def grade_metrics(y, predicted, baseline):
+    """Paired counts, including misses for any unpredicted grade with support."""
+    y, predicted, baseline = map(np.asarray, (y, predicted, baseline))
+    if not len(y) or any(v.ndim != 1 or v.shape != y.shape or
+                         not np.isin(v, list(GRADE_REVERSE)).all()
+                         for v in (y, predicted, baseline)):
+        raise ValueError("비교할 등급과 행 수를 확인하세요.")
+    support = _counts(y)
+    assigned = _counts(predicted)
+    hits = _counts(y[y == predicted])
+    precision = {g: hits[g] / n if n else None for g, n in assigned.items()}
+    recall = {g: hits[g] / n if n else None for g, n in support.items()}
+    return {
+        "rows": len(y), "support": support, "hits": hits, "recall": recall,
+        "assigned": assigned, "precision": precision,
+        "accuracy": float(np.mean(y == predicted)),
+        "baseline": float(np.mean(y == baseline)),
+        "balanced_three": float(np.mean(list(recall.values()))) if all(support.values()) else None,
+    }
+
+
+def _validate_folds(x, y, supplied, seed):
+    counts = np.bincount(y, minlength=len(GRADE_ORDER))
+    folds = min(5, int(counts[counts > 0].min()))
+    result = {
+        "supplied": _counts(y[:supplied]), "synthetic": _counts(y[supplied:]),
+        "missing": [GRADE_REVERSE[i] for i in np.flatnonzero(counts == 0)],
+        "folds": 0, "fold_mean": None, "mixed": None, "input_only": None,
+    }
+    if folds < 2:
+        return result
+
+    predictions, majority = np.empty_like(y), np.empty_like(y)
+    scores = []
+    for train, test in StratifiedKFold(n_splits=folds).split(x, y):
+        # Both the scaler and comparison label are learned only from this training fold.
+        predictor = make_pipeline(MinMaxScaler(), _classifier(seed))
+        predictor.fit(x[train], y[train])
+        predictions[test] = predictor.predict(x[test])
+        majority[test] = np.bincount(y[train]).argmax()
+        scores.append(np.mean(predictions[test] == y[test]))
+
+    split = slice(supplied)
+    result.update(folds=folds, fold_mean=float(np.mean(scores)),
+                  mixed=grade_metrics(y, predictions, majority),
+                  input_only=grade_metrics(y[split], predictions[split], majority[split]))
+    return result
+
+
+def train_with_validation(result_df: pd.DataFrame, n_simulated: int = 300, seed: int = 42):
+    """Fit on supplied rule labels and simulations. Validation uses held-out rows."""
+    supplied = _features(result_df)
+    if LABEL_COL not in result_df:
+        raise ValueError("학습용 규칙 등급이 없습니다.")
+    if "지방청" in result_df:
+        keys = result_df["지방청"].astype("string").str.strip()
+        if keys.isna().any() or keys.eq("").any() or keys.duplicated().any():
+            raise ValueError("지방청별 한 행만 허용합니다.")
+    labels = _encode_grades(result_df[LABEL_COL])
+    synthetic, sim_labels = _simulation(n_simulated, seed)
+    x = np.vstack([supplied, synthetic])
+    y = np.concatenate([labels, sim_labels])
+    if len(np.unique(y)) < 2:
+        raise ValueError("두 등급 이상이 있어야 분류할 수 있습니다.")
+    report = _validate_folds(x, y, len(labels), seed)
+    scaler = MinMaxScaler().fit(x)
+    model = _classifier(seed).fit(scaler.transform(x), y)
+    importance = pd.DataFrame({"피처": FEATURE_COLS, "중요도": model.feature_importances_})
+    return model, scaler, importance.sort_values("중요도", ascending=False, ignore_index=True), report
 
 
 def train_risk_model(result_df: pd.DataFrame, n_simulated: int = 300, seed: int = 42):
-    """
-    실데이터 + 시뮬레이션 증강 데이터로 RandomForest 학습.
-    실데이터가 적을 때(14개 지방청) 과적합 방지를 위해 시뮬레이션 데이터 증강.
-    반환: (model, scaler, feature_importance_df, cv_score)
-    """
-    rng = np.random.default_rng(seed)
-
-    # ── 실데이터 준비 ──
-    real_df = result_df.copy()
-    avail_features = [c for c in FEATURE_COLS if c in real_df.columns]
-
-    # 없는 피처는 0으로 채움
-    for col in FEATURE_COLS:
-        if col not in real_df.columns:
-            real_df[col] = 0.0
-
-    real_X = real_df[FEATURE_COLS].fillna(0).values
-    real_y = _encode_grades(real_df[LABEL_COL]) if LABEL_COL in real_df.columns else np.zeros(len(real_df), dtype=int)
-
-    # ── 시뮬레이션 증강 ──
-    sim_rows = []
-    for _ in range(n_simulated):
-        feat = {
-            "입영인원_감소율":     float(rng.uniform(0, 80)),
-            "병역판정검사_감소율": float(rng.uniform(0, 60)),
-            "병역면제율":          float(rng.uniform(0, 40)),
-            "재신체검사율":        float(rng.uniform(0, 30)),
-            "입영_차질률":         float(rng.uniform(0, 20)),
-            "감염병DC":            float(rng.uniform(10, 80)),
-            "물자Risk":            float(rng.uniform(15, 65)),
-        }
-        # 가중 통합점수로 라벨 생성 (risk_engine 공식과 동일)
-        score = (
-            0.40 * (
-                0.30 * feat["입영인원_감소율"] +
-                0.25 * feat["병역판정검사_감소율"] +
-                0.20 * feat["병역면제율"] +
-                0.10 * feat["재신체검사율"] +
-                0.15 * feat["입영_차질률"]
-            ) +
-            0.40 * feat["감염병DC"] +
-            0.20 * feat["물자Risk"]
-        )
-        if score >= 60:
-            label = 2
-        elif score >= 35:
-            label = 1
-        else:
-            label = 0
-        sim_rows.append({**feat, "label": label})
-
-    sim_df = pd.DataFrame(sim_rows)
-    sim_X = sim_df[FEATURE_COLS].values
-    sim_y = sim_df["label"].values
-
-    # ── 학습 ──
-    X = np.vstack([real_X, sim_X])
-    y = np.concatenate([real_y, sim_y])
-
-    scaler = MinMaxScaler()
-    X_scaled = scaler.fit_transform(X)
-
-    model = RandomForestClassifier(
-        n_estimators=200,
-        max_depth=6,
-        min_samples_leaf=3,
-        class_weight="balanced",
-        random_state=seed,
-    )
-
-    with pywarnings.catch_warnings():
-        pywarnings.simplefilter("ignore")
-        model.fit(X_scaled, y)
-        cv_scores = cross_val_score(model, X_scaled, y, cv=5, scoring="accuracy")
-
-    # 피처 중요도
-    importances = model.feature_importances_
-    feat_imp_df = pd.DataFrame({
-        "피처": FEATURE_COLS,
-        "중요도": importances,
-    }).sort_values("중요도", ascending=False).reset_index(drop=True)
-
-    return model, scaler, feat_imp_df, float(cv_scores.mean())
+    """Legacy four-item interface. The CV mean is None if a class has one row."""
+    model, scaler, importance, report = train_with_validation(result_df, n_simulated, seed)
+    return model, scaler, importance, report["fold_mean"]
 
 
-def predict_risk(
-    model,
-    scaler,
-    result_df: pd.DataFrame,
-) -> pd.DataFrame:
-    """
-    학습된 모델로 각 지방청의 위험 등급 및 확률 예측.
-    반환: DataFrame with [지방청, 예측등급, 정상확률, 주의확률, 위험확률]
-    """
-    df = result_df.copy()
-    for col in FEATURE_COLS:
-        if col not in df.columns:
-            df[col] = 0.0
-
-    X = df[FEATURE_COLS].fillna(0).values
-    X_scaled = scaler.transform(X)
-
-    preds = model.predict(X_scaled)
-    proba = model.predict_proba(X_scaled)
-
-    # 클래스 순서 보장
-    classes = model.classes_
-    proba_df = pd.DataFrame(proba, columns=[f"cls_{c}" for c in classes])
-
-    out = pd.DataFrame({
-        "지방청": df["지방청"].values,
-        "예측등급": [GRADE_REVERSE.get(p, "정상") for p in preds],
-    })
-
-    for cls_idx, cls_label in GRADE_REVERSE.items():
-        col_name = f"cls_{cls_idx}"
-        if col_name in proba_df.columns:
-            out[f"{cls_label}_확률"] = (proba_df[col_name].values * 100).round(1)
-        else:
-            out[f"{cls_label}_확률"] = 0.0
-
+def predict_risk(model, scaler, result_df: pd.DataFrame) -> pd.DataFrame:
+    """Class shares conditional on trained grades. An unseen grade has no estimate."""
+    x = scaler.transform(_features(result_df))
+    predicted = model.predict(x)
+    probabilities = model.predict_proba(x)
+    out = pd.DataFrame({"지방청": result_df["지방청"].values,
+                        "예측등급": [GRADE_REVERSE[p] for p in predicted]})
+    positions = {c: i for i, c in enumerate(model.classes_)}
+    for c, name in GRADE_REVERSE.items():
+        out[f"{name}_확률"] = ((probabilities[:, positions[c]] * 100).round(1)
+                             if c in positions else np.nan)
     return out
 
 
