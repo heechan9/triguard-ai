@@ -7,6 +7,7 @@ from export_agency_statistics import generate
 from export_research_scores import generate as generate_scores
 from public_release_guard import check_static_files, revision, pin_links, verify_release
 from source_manifest import generate as generate_manifest
+from build_quality_page import bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 source = ROOT / 'public-statistics'
@@ -32,6 +33,7 @@ print('Built public statistics surface; source validation passed')
 rev = revision(ROOT)
 (output/'release-version.js').write_text('const ReleaseVersion = Object.freeze('+json.dumps({'revision':rev})+');\n',encoding='utf-8')
 pin_links(output, rev)
+bundle(output)
 manifest = verify_release(output, agencies, rev)
 (output/'data/release_manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 print('Pinned source links and verified release files:',rev)
