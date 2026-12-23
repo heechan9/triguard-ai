@@ -19,6 +19,31 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_grade_validation.py' -v
       - run: python -m scripts.validate_grades
       - run: python -m unittest discover -s tests -p 'test_quality_lab.py' -v
+      - run: python -m unittest discover -s tests -p 'test_missing_review.py' -v
+  windows-missing:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r quality/requirements-lab.txt
+      - run: python -B -m unittest discover -s tests -p 'test_missing_review.py' -v
+      - run: python -B -m scripts.missing_review --out missing-win.json
+      - run: python -B -m scripts.missing_review --verify missing-win.json --out missing-repeat.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-missing-check
+          path: |
+            missing-win.json
+            missing-repeat.json
+          if-no-files-found: error
   windows-quality:
     runs-on: windows-latest
     timeout-minutes: 12

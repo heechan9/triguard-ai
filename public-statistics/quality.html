@@ -33,6 +33,23 @@
     <p>같은 검토량에서는 오경보가 줄지 않았습니다. 구간당 10건으로 제한하면 검토량은 줄고 한 건을 놓칩니다. 지표 하나를 20% 확률로 가려 학습 중앙값을 넣으면 14건을 더 놓칩니다.</p>
     <p>Python 실험에는 시점별 재학습, 지연, 순위 변동, 부트스트랩, 별도 교차 Gage R&amp;R과 모델 재현 검사가 포함됩니다. 현장 성능은 검증하지 않았습니다.</p>
   </details>
+  <details id="missing-review" class="panel">
+    <summary>결측 행에 10자리 중 몇 자리를 배정할까?</summary>
+    <p>여섯 번째 지표를 20% 확률로 가리고 학습 중앙값으로 채웠습니다. 구간당 2,000행에서 10건을 확인합니다. 2자리와 4자리 방식은 결측 행과 나머지 행을 각각 점수순으로 고릅니다.</p>
+    <p>개발 자료에서 1~4자리와 여러 점수 계산법을 비교한 뒤 4자리를 후보로 골랐습니다. 신규·추가 자료는 같은 규칙으로 새로 생성했습니다.</p>
+    <div class="scroll" role="region" tabindex="0" aria-label="결측 행 배정 실험"><table>
+      <caption>합성 양성 포착 수 · 각 행에서 검토량은 동일</caption>
+      <thead><tr><th scope="col">집합</th><th scope="col">양성</th><th scope="col">결측 전</th><th scope="col">중앙값</th><th scope="col">2자리</th><th scope="col">4자리</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">개발 10만 행</th><td>66</td><td>65</td><td>51</td><td>59</td><td>63</td></tr>
+        <tr><th scope="row">신규 20만 행</th><td>103</td><td>101</td><td>84</td><td>91</td><td>94</td></tr>
+        <tr><th scope="row">추가 30만 행</th><td>148</td><td>144</td><td>118</td><td>129</td><td>134</td></tr>
+      </tbody>
+    </table></div>
+    <p>추가 30만 행에서 중앙값으로 채워 전체 순위를 매긴 방식과 비교했습니다. 결측 양성 27건 중 2자리는 13건, 4자리는 20건을 더 잡았습니다. 대신 값이 관측된 양성 121건 중 2자리는 2건(1.65%p), 4자리는 4건(3.31%p)을 더 놓쳤습니다.</p>
+    <p>관측된 양성의 포착률 하락을 2%p 이내로 제한한 실험 기준은 2자리만 충족했습니다. 같은 자료에서 결측률을 5%로 낮추면 2자리가 141건, 4자리가 140건을 포착했습니다.</p>
+    <p>합성 실험 결과입니다. 실제 점수나 업로드한 CSV에 이 배정을 적용하지 않습니다.</p>
+  </details>
   <section id="setup" class="panel">
     <div class="row"><h2>두 파일 비교 <span>Compare snapshots</span></h2>
       <div class="actions"><button id="demo">가상 예제 복원</button><button id="clear">모두 지우기</button></div></div>
