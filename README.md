@@ -6,6 +6,8 @@
 
 ## 공개 데모 · 분석 도구
 
+[Streamlit 점검 명단과 CSV 사용법](docs/STREAMLIT_REVIEW.md) · 현재 권역 점수로 명단을 만들거나 [합성 예제](examples/review_queue.csv)와 본인 CSV로 네 가지 배정 방식의 포착·누락·소요 시간을 비교합니다.
+
 [수신 지연과 결측을 함께 비교하기](https://triguard-ai.vercel.app/quality#joint-review) · [실험 방법과 검산](docs/JOINT_REVIEW.md) · 합성 10만 행에서 무작위 점검, 3회 연속 누락, 구간별 시간 한도와 검토 기록을 확인합니다.
 
 [결측 행 검토 실험](docs/MISSING_REVIEW.md) · 같은 10자리에서 결측 행의 포착과 관측 행의 누락을 함께 비교합니다. 합성 실험이며 기존 지역 점수는 유지합니다.
@@ -124,6 +126,9 @@ flowchart TD
 | 📊 분석 결과 | 통합 Risk Score 테이블 + AI 분석 결과 |
 | 🔍 상세 정보 | 인력·감염병·물자 세부 지표 |
 | 📋 대응 가이드 | 리스크 원인별 맞춤형 대응 가이드 |
+| 점검 명단 | 확인할 권역 수 선택, 선정 명단과 전체 권역 양식 저장 |
+
+별도의 **점검 우선순위** 모드에서 점수순, 결측 자리 확보, 무작위 점검, 미점검 우선을 비교합니다. 실제 데이터 모드와 시뮬레이션 모드의 점수 계산은 유지합니다.
 
 ---
 
@@ -132,15 +137,19 @@ flowchart TD
 ```bash
 git clone https://github.com/heechan9/triguard-ai.git
 cd triguard-ai
-pip install -r requirements.txt
-streamlit run app.py
+python -m pip install -r requirements.txt
+python -m streamlit run app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
 ```
 
 저장소의 `data/` 폴더에는 개발·재현에 사용한 공개데이터 스냅샷이 포함돼 있습니다. 최신 분석 시에는 각 기관 공식 출처에서 갱신한 CSV를 같은 폴더에 배치하면 자동 감지됩니다.
 
 ### Vercel 정적 데모
 
-`web/`은 같은 위험도 계산 결과를 빠르게 열람하는 정적 포트폴리오 화면입니다. 파일 업로드와 상세 분석은 기존 Streamlit 앱이 담당하며, Vercel 화면은 검토된 공개데이터 스냅샷만 표시합니다.
+현재 Vercel은 `public-statistics/`의 공개 통계와 품질 검토 화면을 제공합니다. 권역별 상세 분석과 점검 우선순위는 위 명령으로 실행한 Streamlit에서 사용할 수 있습니다.
+
+### 이전 정적 포트폴리오 화면
+
+`web/`에는 같은 위험도 계산 결과를 빠르게 열람하기 위한 이전 화면이 있습니다.
 
 데이터나 계산 규칙을 갱신한 뒤 다음 명령으로 정적 결과를 다시 생성합니다.
 
