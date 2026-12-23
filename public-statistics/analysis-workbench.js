@@ -16,7 +16,9 @@
     $('#localIssues').innerHTML=result.issues.length?`<table><caption>처음 50개 문제 · 전체 목록은 CSV로 저장</caption><thead><tr><th>기록 번호</th><th>항목</th><th>보완 사유</th><th>원본 값</th></tr></thead><tbody>${result.issues.slice(0,50).map(v=>`<tr><td>${v.row}</td><td>${esc(v.column)}</td><td>${esc(v.reason)}</td><td>${esc(v.value)}</td></tr>`).join('')}</tbody></table>`:'<p>선택한 검사에서 발견된 문제가 없습니다. 단위와 출처의 타당성은 별도 확인하세요.</p>';
     download('localIssuesDownload',[['파일','입력 SHA-256 또는 구분','검사 방식','선택 수치 열','기록 번호','항목','보완 사유','원본 값'],...result.issues.map(v=>[local.name,local.fingerprint,$('#localContract').value,$('#localContract').value==='regional'?'값':local.columns[index],v.row,v.column,v.reason,v.value])],'triguard-row-review.csv');
   }
+  const configureRecheck = setupRecheck(readCSV);
   function renderLocal(){
+    configureRecheck(local,$('#localContract').value,Number($('#localColumn').value));
     if(!local)return;
     const index=Number($('#localColumn').value);
     const s=StatisticsTools.summary(local.rows,index);
@@ -29,11 +31,29 @@
     download('localSummaryDownload',[['자료','선택 열','전체 행','수치','빈 셀','비수치','최솟값','최댓값','평균'],[local.name,local.columns[index],local.rows.length,s.count,s.missing,s.invalid,s.min,s.max,s.mean]],'triguard-column-summary.csv');
   }
   function useLocal(dataset,name,fingerprint='가상 자료 · 파일 해시 없음'){local={...dataset,name,fingerprint};$('#localColumn').innerHTML=local.columns.map((c,i)=>`<option value="${i}">${esc(c)}</option>`).join('');$('#localColumn').value=String($('#localContract').value==='regional'&&local.columns.map(c=>c.trim()).includes('값')?local.columns.findIndex(c=>c.trim()==='값'):Math.min(1,local.columns.length-1));$('#localColumn').disabled=false;$('#localError').textContent='';renderLocal();}
-  function clearLocal(){local=null;$('#localColumn').innerHTML='';$('#localColumn').disabled=true;for(const id of ['localSummary','localPreview','localBars','localChartNote','localError','localReviewSummary','localFingerprint','localIssues'])$('#'+id).textContent='';for(const id of ['localDownload','localSummaryDownload','localIssuesDownload']){if(urls.get(id)?.startsWith('blob:')&&typeof URL.revokeObjectURL==='function')URL.revokeObjectURL(urls.get(id));urls.delete(id);$('#'+id).hidden=true;$('#'+id).removeAttribute('href');}}
+  function clearLocal(){configureRecheck(null);local=null;$('#localColumn').innerHTML='';$('#localColumn').disabled=true;for(const id of ['localSummary','localPreview','localBars','localChartNote','localError','localReviewSummary','localFingerprint','localIssues'])$('#'+id).textContent='';for(const id of ['localDownload','localSummaryDownload','localIssuesDownload']){if(urls.get(id)?.startsWith('blob:')&&typeof URL.revokeObjectURL==='function')URL.revokeObjectURL(urls.get(id));urls.delete(id);$('#'+id).hidden=true;$('#'+id).removeAttribute('href');}}
+  async function readCSV(file) {
+    if (!/\.csv$/i.test(file.name) || file.size > 5*1024*1024) throw Error('5MB 이하 CSV 파일을 선택하세요.');
+    const encoding = $('#localEncoding').value;
+    const buffer = await file.arrayBuffer();
+    const text = new TextDecoder(encoding,{fatal:true}).decode(buffer);
+    const data = StatisticsTools.parseCSV(text);
+    const fingerprint = globalThis.crypto?.subtle
+      ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)), b=>b.toString(16).padStart(2,'0')).join('')
+      : '해시 계산 불가';
+    return {...data,name:file.name,fingerprint};
+  }
   $('#localFile').addEventListener('change',async()=>{
     const current=++generation;clearLocal();const file=$('#localFile').files[0];if(!file)return;
-    try {if(!/\.csv$/i.test(file.name)||file.size>5*1024*1024)throw Error('5MB 이하 CSV 파일을 선택하세요.');const buffer=await file.arrayBuffer();const text=new TextDecoder($('#localEncoding').value,{fatal:true}).decode(buffer);const parsed=StatisticsTools.parseCSV(text);const digest=globalThis.crypto?.subtle?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),b=>b.toString(16).padStart(2,'0')).join(''):'해시 계산 불가';if(current===generation)useLocal(parsed,file.name,digest);}
-    catch(e){if(current===generation)$('#localError').textContent=e.message;}
+    try {
+      const parsed=await readCSV(file);
+      if(current===generation)useLocal(parsed,parsed.name,parsed.fingerprint);
+    } catch(e){if(current===generation)$('#localError').textContent=e.message;}
+  });
+  $('#localEncoding').addEventListener('change',()=>{
+    generation++;
+    $('#localFile').value='';
+    clearLocal();
   });
   $('#localContract').addEventListener('change',()=>{if(local&&$('#localContract').value==='regional'){const valueIndex=local.columns.findIndex(c=>c.trim()==='값');if(valueIndex>=0)$('#localColumn').value=String(valueIndex);}renderLocal();});
   $('#localColumn').addEventListener('change',renderLocal);
