@@ -25,16 +25,55 @@ const StatisticsTools = (() => {
   function numeric(value) {
     const s=String(value??'').trim();
     if(!s)return null;
-    if(!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s))return null;
+    if(!/^[+-]?(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d+)?$/.test(s))return null;
     const n=Number(s.replace(/,/g,''));return Number.isFinite(n)?n:null;
   }
-  function summary(rows,index) {
-    let count=0,missing=0,invalid=0,total=0,min=Infinity,max=-Infinity;
-    for(const row of rows){const raw=String(row[index]??'').trim(),n=numeric(raw);if(!raw){missing++;continue;}if(n===null){invalid++;continue;}count++;total+=n;min=Math.min(min,n);max=Math.max(max,n);}
-    return {count,missing,invalid,min:count?min:null,max:count?max:null,mean:count?total/count:null};
+  function stableMean(values, min, max) {
+    if (min === max) return min;
+    // Leave headroom for the sum. A power of two keeps normal values exact on scaling.
+    const count = values.length;
+    const largest = Math.max(Math.abs(min), Math.abs(max));
+    const scale = largest >= Number.MAX_VALUE / (2 * count)
+      ? 2 ** (Math.ceil(Math.log2(count)) + 1) : 1;
+    // Neumaier compensation retains small terms even if later large terms cancel.
+    let sum = 0, correction = 0;
+    for (const value of values) {
+      const x = value / scale, next = sum + x;
+      correction += Math.abs(sum) >= Math.abs(x) ? (sum - next) + x : (x - next) + sum;
+      sum = next;
+    }
+    const mean = ((sum + correction) / count) * scale;
+    return Math.min(max, Math.max(min, mean));
+  }
+  function summary(rows, index) {
+    const values = [];
+    let missing = 0, invalid = 0, min = Infinity, max = -Infinity;
+    for (const row of rows) {
+      const raw = String(row[index] ?? '').trim();
+      if (!raw) { missing++; continue; }
+      const n = numeric(raw);
+      if (n === null) { invalid++; continue; }
+      values.push(n);
+      min = Math.min(min, n);
+      max = Math.max(max, n);
+    }
+    const count = values.length;
+    if (!count) return {count, missing, invalid, min:null, max:null, mean:null};
+    return {count, missing, invalid, min, max, mean:stableMean(values, min, max)};
+  }
+  function csvCell(value) {
+    let s = String(value ?? '');
+    const trimmed = s.trim();
+    // Keep the importer's strict finite decimal grammar. Never strip an existing apostrophe.
+    if (/^[+-]/.test(trimmed) && numeric(trimmed) !== null) {
+      s = trimmed;
+    } else if (/^\s*[=+\-@]/.test(s) || /^[\t\r\n]/.test(s)) {
+      s = "'" + s;
+    }
+    return '"' + s.replace(/"/g,'""') + '"';
   }
   function csv(rows) {
-    return '\uFEFF'+rows.map(row=>row.map(v=>{let s=String(v??'');if(/^[\s]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}).join(',')).join('\r\n');
+    return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
   }
   function simulate(seed,baseline,variation) {
     if(!Number.isInteger(seed)||seed<0||seed>99999||!Number.isFinite(baseline)||baseline<0||baseline>1000000||!Number.isFinite(variation)||variation<0||variation>100)throw Error('시드 0–99999, 기준 건수 0–1,000,000, 변동폭 0–100%를 입력하세요.');

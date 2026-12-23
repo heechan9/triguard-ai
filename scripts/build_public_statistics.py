@@ -5,12 +5,13 @@ import json
 from validate_public_statistics import validate_project
 from export_agency_statistics import generate
 from export_research_scores import generate as generate_scores
-from public_release_guard import revision, pin_links, verify_release
+from public_release_guard import check_static_files, revision, pin_links, verify_release
 from source_manifest import generate as generate_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 source = ROOT / 'public-statistics'
 output = ROOT / 'dist'
+check_static_files(source)
 report = validate_project(ROOT)
 agencies = generate(ROOT)
 scores = generate_scores(ROOT)

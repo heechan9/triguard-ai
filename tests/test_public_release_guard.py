@@ -33,6 +33,32 @@ class SourceContracts(unittest.TestCase):
             check_source('방위사업청_국내조달 계약.csv',[['계약체결방법명'],['경쟁']])
 
 class ReleaseEvidence(unittest.TestCase):
+    def test_static_release_rejects_python_and_package_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'data').mkdir()
+            (root / 'data/agencies.json').write_text('{}')
+            for name in ['app.py', 'data/module.PYC', 'example.whl', 'requirements.txt']:
+                with self.subTest(path=name):
+                    extra = root / name
+                    extra.write_text('placeholder')
+                    with self.assertRaisesRegex(ValueError, 'static'):
+                        verify_release(root, {}, 'a' * 40)
+                    extra.unlink()
+
+    def test_static_release_rejects_links_before_copy(self):
+        from scripts.public_release_guard import check_static_files
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'sample.csv').write_text('a,b')
+            try:
+                (root / 'alias.csv').symlink_to('sample.csv')
+            except (NotImplementedError, OSError):
+                self.skipTest('Symlinks unavailable on this host')
+            with self.assertRaisesRegex(ValueError, 'static'):
+                check_static_files(root)
+
     def test_pinned_links_and_tampered_export_even_after_hash_rewrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/'data').mkdir();rev='a'*40

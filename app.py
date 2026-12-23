@@ -363,7 +363,7 @@ with st.spinner("감염병 DC 계산 중..."):
         all_warnings.extend(dc_warnings)
     except Exception as e:
         st.error(f"감염병 DC 계산 실패: {e}")
-        dc_score, regional_scored, jibang_dc_df, dc_components = 30.0, None, None, {}
+        st.stop()
 
 with st.spinner("물자 Risk 계산 중..."):
     try:
@@ -373,7 +373,7 @@ with st.spinner("물자 Risk 계산 중..."):
         all_warnings.extend(mat_warnings)
     except Exception as e:
         st.error(f"물자 Risk 계산 실패: {e}")
-        mat_score, mat_components = 30.0, {}
+        st.stop()
 
 with st.spinner("통합 Risk Score 계산 중..."):
     try:
