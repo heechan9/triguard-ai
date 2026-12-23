@@ -52,6 +52,32 @@ class ScoreValidityTests(unittest.TestCase):
                 calc_disease_dc(None, x, None, None)
         self.assertTrue(np.isfinite(calc_disease_dc(None, 0., None, None)[0]))
 
+    def test_region_lookup_must_not_duplicate_or_match_empty_keys(self):
+        for keys in (["A", "A"], [None], ["  "], ["A", " A "]):
+            with self.subTest(keys=keys):
+                people = pd.DataFrame({"지방청": [keys[0]], "인력Risk": [20.]})
+                lookup = pd.DataFrame({"지방청": keys, "감염병DC": [30.] * len(keys)})
+                with self.assertRaises(ValueError):
+                    calc_integrated_risk(people, 20., 20., lookup)
+        people = pd.DataFrame({"지방청": ["A", "A", "B"], "인력Risk": [20.] * 3})
+        lookup = pd.DataFrame({"지방청": ["A"], "감염병DC": [30.]})
+        out, warnings = calc_integrated_risk(people, 20., 20., lookup)
+        self.assertEqual(out["통합Risk"].tolist(), [24., 24., 20.])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("B", warnings[0])
+
+    def test_validate_observed_values_in_categorical_and_nullable_columns(self):
+        people = pd.DataFrame({"지방청": ["A"], "인력Risk": [20.]})
+        for column in (pd.Categorical([None], categories=[20.]),
+                       pd.Series([pd.NA], dtype="Float64")):
+            lookup = pd.DataFrame({"지방청": ["A"], "감염병DC": column})
+            with self.assertRaises(ValueError):
+                calc_integrated_risk(people, 20., 20., lookup)
+        # A category never present in the data must not affect a valid result.
+        people["인력Risk"] = pd.Categorical([20.], categories=[20., "unused"])
+        out, _ = calc_integrated_risk(people, 20., 20.)
+        self.assertEqual(out["통합Risk"].tolist(), [20.])
+
     def test_finite_example_scores_still_work(self):
         data = generate_simulation_data(seed=42)
         self.assertFalse(data.empty)

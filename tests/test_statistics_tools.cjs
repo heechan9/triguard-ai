@@ -59,3 +59,22 @@ test('means stay finite when intermediate sums overflow in either direction',()=
  assert.equal(mean('','bad'),null);
  assert.equal(mean('0','0'),0);
 });
+
+test('opposite large values retain the small residual across orders and CSV export',()=>{
+ const h='1'+'0'.repeat(308), neg='-'+h;
+ for(const values of [[h,'1',neg],[h,h,'1',neg,neg],['1',neg,h,neg,h],[neg,neg,'1',h,h]]){
+   const {rows}=t.parseCSV(t.csv([['value'],...values.map(v=>[v])]));
+   assert.equal(t.summary(rows,0).mean,1/values.length);
+ }
+ const largest='17976931348623157'+'0'.repeat(292);
+ assert.equal(t.summary(Array(7).fill([largest]),0).mean,Number.MAX_VALUE);
+});
+
+test('ambiguous decimal commas never become large numbers',()=>{
+ const cells=['0,125','-0,001','00,200','1,000','-12,345.50','0.125'];
+ const expected=[null,null,null,1000,-12345.5,0.125];
+ assert.deepEqual(cells.map(t.numeric),expected);
+ const {rows}=t.parseCSV(t.csv([['v'],...cells.map(v=>[v])]));
+ assert.deepEqual(rows.map(([v])=>t.numeric(v)),expected);
+ assert.equal(rows[1][0],"'-0,001");
+});

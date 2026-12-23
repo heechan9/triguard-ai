@@ -412,21 +412,29 @@ def calc_integrated_risk(
     disease_dc = _finite_score(disease_dc)
     material_score = _finite_score(material_score)
     result = manpower_df.copy()
-    result["인력Risk"] = result["인력Risk"].map(_finite_score)
+    # Iterate the actual rows, including missing values, not unused pandas categories.
+    result["인력Risk"] = [_finite_score(x) for x in result["인력Risk"]]
 
     if jibang_dc_df is not None and not jibang_dc_df.empty:
         dc_lookup = jibang_dc_df[["지방청", "감염병DC"]].copy().reset_index(drop=True)
-        # Only an absent join key may use the documented national fallback.
-        dc_lookup["감염병DC"] = dc_lookup["감염병DC"].map(_finite_score)
-        result = result.merge(dc_lookup, on="지방청", how="left")
-
-        unmatched = result[result["감염병DC"].isna()]["지방청"].tolist()
+        dc_lookup["감염병DC"] = [_finite_score(x) for x in dc_lookup["감염병DC"]]
+        for frame in (result, dc_lookup):
+            keys = frame["지방청"].astype("string").str.strip()
+            if keys.isna().any() or keys.eq("").any():
+                raise ValueError("지방청 이름이 누락되어 점수를 연결할 수 없습니다.")
+            frame["지방청"] = keys
+        if dc_lookup["지방청"].duplicated().any():
+            raise ValueError("지방청별 감염병 점수는 한 건씩만 입력하세요.")
+        # Only an absent key may use the national fallback. Keep one output per input.
+        scores = dc_lookup.set_index("지방청")["감염병DC"]
+        missing = ~result["지방청"].isin(scores.index)
+        result["감염병DC"] = result["지방청"].map(scores)
+        unmatched = result.loc[missing, "지방청"].tolist()
         if unmatched:
             warnings.append(
                 f"지방청-DC 매핑 실패. 전국 대표값 적용: {unmatched}"
             )
-
-        result["감염병DC"] = result["감염병DC"].fillna(round(disease_dc, 2))
+            result.loc[missing, "감염병DC"] = round(disease_dc, 2)
     else:
         result["감염병DC"] = round(disease_dc, 2)
 
