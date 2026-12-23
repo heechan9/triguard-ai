@@ -16,6 +16,23 @@
     <p>기준 시각까지 받은 자료만 비교합니다. 단위나 정의가 달라진 기록은 별도로 보류합니다.</p>
     <p>Review local measurements by release time, unit and definition. Files stay on this device.</p>
   </div>
+  <details id="lab" class="panel">
+    <summary>합성 실험 결과 보기 · 검토 건수를 줄이면 무엇을 놓칠까?</summary>
+    <p>각 2,000행씩 50구간에 규칙상 양성은 총 66건입니다. 아래는 별도 Python 실험의 고정 예시입니다. 업로드한 CSV 또는 실제 지역 자료의 결과와 무관합니다.</p>
+    <div class="scroll" role="region" tabindex="0" aria-label="합성 검토량 비교"><table>
+      <caption>합성 10만 행 · 선택한 음성을 오경보로 집계</caption>
+      <thead><tr><th scope="col">조건</th><th scope="col">검토</th><th scope="col">포착</th><th scope="col">오경보</th><th scope="col">누락</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">최고 확률 등급</th><td>959</td><td>66</td><td>893</td><td>0</td></tr>
+        <tr><th scope="row">동일 검토량</th><td>959</td><td>66</td><td>893</td><td>0</td></tr>
+        <tr><th scope="row">구간당 5건</th><td>250</td><td>63</td><td>187</td><td>3</td></tr>
+        <tr><th scope="row">구간당 10건</th><td>500</td><td>65</td><td>435</td><td>1</td></tr>
+        <tr><th scope="row">10건 · 일부 결측</th><td>500</td><td>51</td><td>449</td><td>15</td></tr>
+      </tbody>
+    </table></div>
+    <p>같은 검토량에서는 오경보가 줄지 않았습니다. 구간당 10건으로 제한하면 검토량은 줄고 한 건을 놓칩니다. 지표 하나를 20% 확률로 가려 학습 중앙값을 넣으면 14건을 더 놓칩니다.</p>
+    <p>Python 실험에는 시점별 재학습, 지연, 순위 변동, 부트스트랩, 별도 교차 Gage R&amp;R과 모델 재현 검사가 포함됩니다. 현장 성능은 검증하지 않았습니다.</p>
+  </details>
   <section id="setup" class="panel">
     <div class="row"><h2>두 파일 비교 <span>Compare snapshots</span></h2>
       <div class="actions"><button id="demo">가상 예제 복원</button><button id="clear">모두 지우기</button></div></div>

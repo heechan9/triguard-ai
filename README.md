@@ -6,6 +6,8 @@
 
 ## 공개 데모 · 분석 도구
 
+[8가지 오프라인 검증 실험과 Windows 실행법](docs/QUALITY_LAB.md) · 합성 데이터로 동일 검토량, 지연·결측, 오경보, 순위 안정성, 측정 변동과 모델 재현을 비교합니다. 기존 점수와 운영 기준은 그대로 유지합니다.
+
 **[Triguard 기존 사이트 열기 — Vercel](https://triguard-ai.vercel.app/)**
 
 기존 Triguard 사이트의 주소입니다. 저장소의 `app.py`, `modules/`, `web/` 및 원본 데이터는 유지되어 있습니다.
