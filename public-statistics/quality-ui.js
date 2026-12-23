@@ -2,7 +2,7 @@
 (() => {
   const q=QualityStudy, $=id=>document.getElementById(id);
   const text=(id,s)=>{$(id).textContent=s;};
-  const fmt=n=>n==null?'—':typeof n==='number'?String(Number(n.toPrecision(8))):String(n);
+  const fmt=n=>n==null?'—':typeof n==='number'?String(Number(n.toPrecision(15))):String(n);
   const labels={
     changed:'값 변경 / Changed', format:'표기만 변경 / Format', same:'동일 / Same',
     held:'보류 / Held', added:'추가 / Added', removed:'제외 / Removed',
@@ -70,7 +70,7 @@
     draw('rect',{x:10,y:10,width:x(c.n-0.5)-10,height:205,fill:'#edf2f5'});
     for(const [name,v] of [['UCL',c.upper],['CL',c.center],['LCL',c.lower]]) {
       draw('line',{x1:10,x2:790,y1:y(v),y2:y(v),stroke:'#7e99a3','stroke-dasharray':'5 4'});
-      draw('text',{x:800,y:y(v)+4},name+' '+fmt(v));
+      draw('text',{x:800,y:y(v)+4},name+' '+Number(v.toPrecision(6)));
     }
     let previous=null;
     c.points.forEach((p,i)=>{
@@ -97,8 +97,11 @@
     const profiles=[['자료 / File','전체 / Rows','개별 적격 / Eligible',...Object.keys(r.left.issues).map(k=>labels[k])],
       ...[r.left,r.right].map((f,i)=>[i?'수정본 / Revision':'원본 / Original',f.rows,f.admitted,...Object.values(f.issues)])];
     const pairs=[['측정 비교 / Comparison','짝 / Pairs','평균 절대차 / MAE','평균 차이 / Bias'],
-      ['반복값 − 측정값 / Repeat − value',m.count,m.mae,m.bias],
-      ['측정값 − 기준값 / Value − reference',m.refCount,m.refMae,m.refBias]];
+      ['전체 · 반복값 − 측정값 / All repeats',m.count,m.mae,m.bias],
+      ['전체 · 측정값 − 기준값 / All references',m.refCount,m.refMae,m.refBias]];
+    const f=r.followUp;
+    if(f) pairs.push(['후속 · 반복값 − 측정값 / Follow-up repeats',f.count,f.mae,f.bias],
+      ['후속 · 측정값 − 기준값 / Follow-up references',f.refCount,f.refMae,f.refBias]);
     const auditRows=[['식별 / Evidence','SHA-256 또는 버전 / Version or digest'],
       ['버전 / Commit',a.revision],['원본 / Original',a.inputs[0]],['수정본 / Revision',a.inputs[1]],['결과 / Result',a.result]];
     const ledger=[['ID','상태 / State','원본 / Before','수정 / After','차이 / Delta','반복 / Repeat','기준 / Reference',

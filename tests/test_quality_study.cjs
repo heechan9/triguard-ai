@@ -124,3 +124,31 @@ test('spreadsheet exports numeric values and treats user strings as literal text
   assert.match(data,/<v>3\.5<\/v>/);assert.match(data,/=2\+3/);
   assert.doesNotMatch(data,/<f[ >]|externalLink|vbaProject/);
 });
+
+test('both snapshots reject duplicate or missing IDs after trimming',()=>{
+  for(const id of [' S01 ','']) {
+    assert.throws(()=>run(put(a,17,'id',id)),/duplicate ID/);
+    assert.throws(()=>run(a,put(b,17,'id',id)),/duplicate ID/);
+  }
+});
+
+test('exact limits are inside and one decimal increment beyond either limit signals',()=>{
+  const input=edit(a,rows=>{
+    rows.splice(14);
+    rows.slice(0,10).forEach((row,i)=>row[9]=i%2?'50001.128':'50000');
+    ['49997.564','50003.564','49997.563999999','50003.564000001'].forEach((v,i)=>rows[10+i][9]=v);
+  });
+  const c=run(input,input).chart;
+  assert.deepEqual(c.points.slice(10).map(p=>p.state),['inside','inside','outside','outside']);
+  const small=edit(a,rows=>rows.forEach((r,i)=>{r[9]=i%2?'-0.000000001':'0';r[10]='0';}));
+  assert.equal(run(small,small).agreement.mae,5e-10);
+});
+
+test('all valid pairs and screened follow-ups have separate denominators',()=>{
+  const r=run(),f=r.followUp;
+  assert.deepEqual([r.agreement.count,r.agreement.refCount,f.count,f.refCount],[13,13,3,3]);
+  near(f.mae,0.4/3);near(f.refBias,1/3);
+  assert.equal(run(put(a,0,'use','review')).followUp,null);
+  const fewer=run(a,put(b,11,'repeat','')).followUp;
+  assert.deepEqual([fewer.count,fewer.refCount],[2,3]);
+});

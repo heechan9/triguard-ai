@@ -7,7 +7,15 @@ const QualityStudy = (() => {
   const kinds = ['observed','estimated','reference','synthetic'];
   const revisionRE = /^[a-f0-9]{40}$/;
   const fail = message => { throw Error(message); };
-  const average = list => list.length ? list.reduce((s,v)=>s+v,0)/list.length : null;
+  // Accepted decimals have <=15 significant digits, <=9 decimal places and magnitude <=1e12.
+  // Use their round-tripping decimal form (expand small exponents) for exact comparisons.
+  function scaled(value) {
+    const [integer,fraction='']=(Math.abs(value)<1e-6?value.toFixed(9):String(value)).split('.');
+    return BigInt(integer+fraction.padEnd(9,'0'));
+  }
+  const abs = v => v<0n?-v:v;
+  const sum = list => list.reduce((s,v)=>s+v,0n);
+  const mean = list => list.length ? Number(sum(list))/(1e9*list.length) : null;
 
   // Exact calendar date, clock and offset. Reject Date.parse rollover and unknown offsets.
   function instant(text) {
@@ -71,7 +79,7 @@ const QualityStudy = (() => {
         l.value!==r.value?'changed':l.row.value!==r.row.value?'format':'same';
       const ok=['changed','format','same'].includes(state);
       return {id,state,reasons,notes,before:ok?l.value:null,after:ok?r.value:null,
-        delta:ok?r.value-l.value:null, repeat:ok?r.repeat:null, reference:ok?r.ref:null,
+        delta:ok?Number(scaled(r.value)-scaled(l.value))/1e9:null, repeat:ok?r.repeat:null, reference:ok?r.ref:null,
         seen:ok?r.seen:null, ready:ok?r.ready:null,
         leftIssues:l?.reasons||[],rightIssues:r?.reasons||[]};
     });
@@ -85,17 +93,22 @@ const QualityStudy = (() => {
     const base=left.slice(0,n);
     if (base.some(r=>r.reasons.length)) return hold('baseline');
     if (base.some(r=>r.ready>left[n].seen)) return hold('delay');
-    const values=base.map(r=>r.value), center=average(values);
-    const mr=average(values.slice(1).map((v,i)=>Math.abs(v-values[i])));
-    if (!(mr>0)) return hold('flat');
-    const half=3*mr/1.128, lower=center-half, upper=center+half;
-    if (!(lower<center && center<upper)) return hold('flat');
-    const outside = v => v<lower || v>upper;
+    const values=base.map(r=>scaled(r.value)),total=sum(values),count=BigInt(n);
+    const ranges=values.slice(1).map((v,i)=>abs(v-values[i]));
+    if (!sum(ranges)) return hold('flat');
+    // Cross-multiply |v - mean| > 3 * mean moving range / 1.128.
+    // Round only for display. Values exactly on either limit are inside.
+    const factor=(count-1n)*1128n, span=3000n*sum(ranges)*count;
+    const outside = v => abs(v*count-total)*factor>span;
     if (values.some(outside)) return hold('unstable');
+    const limit = offset => Number(total*factor+offset)/(1e9*Number(count*factor));
+    const lower=limit(-span),upper=limit(span),center=mean(values),mr=mean(ranges);
+    if (!(lower<center && center<upper)) return hold('flat');
+    const byId=new Map(ledger.map(r=>[r.id,r.after]));
     // The left file fixes both baseline and chronological slots, including missing follow-ups.
     const points=left.map((r,i)=>{
-      const value=i<n?r.value:ledger[i].after;
-      return {id:r.row.id,value,state:i<n?'base':value===null?'unknown':outside(value)?'outside':'inside'};
+      const value=i<n?r.value:byId.get(r.row.id)??null;
+      return {id:r.row.id,value,state:i<n?'base':value===null?'unknown':outside(scaled(value))?'outside':'inside'};
     });
     return {status:'computed',n,lower,center,upper,mr,points,
       screened:points.filter(p=>['inside','outside'].includes(p.state)).length,
@@ -105,11 +118,11 @@ const QualityStudy = (() => {
   function agreement(rows,compatibleSeries,kind) {
     const empty={count:0,mae:null,bias:null,refCount:0,refMae:null,refBias:null};
     if (!compatibleSeries || !['observed','synthetic'].includes(kind)) return {...empty,status:'series'};
-    const pairs=rows.filter(r=>r.repeat!==null).map(r=>r.repeat-r.after);
-    const refs=rows.filter(r=>r.reference!==null).map(r=>r.after-r.reference);
+    const pairs=rows.filter(r=>r.repeat!==null).map(r=>scaled(r.repeat)-scaled(r.after));
+    const refs=rows.filter(r=>r.reference!==null).map(r=>scaled(r.after)-scaled(r.reference));
     return {status:pairs.length || refs.length?'computed':'noPairs',
-      count:pairs.length,mae:average(pairs.map(Math.abs)),bias:average(pairs),
-      refCount:refs.length,refMae:average(refs.map(Math.abs)),refBias:average(refs)};
+      count:pairs.length,mae:mean(pairs.map(abs)),bias:mean(pairs),
+      refCount:refs.length,refMae:mean(refs.map(abs)),refBias:mean(refs)};
   }
 
   function run(original,revision,asOf,n) {
@@ -128,9 +141,12 @@ const QualityStudy = (() => {
       issues:Object.fromEntries(['metadata','rights','clock','late','invalid'].map(k=>
         [k,items.filter(r=>r.reasons.includes(k)).length]))
     });
+    const control=chart(left,rows,n,homogeneous);
+    const screened=new Set(control.points.filter(p=>['inside','outside'].includes(p.state)).map(p=>p.id));
     return {asOf,n,rows,counts,usable,left:profile(left),right:profile(right),
       series:homogeneous?Object.fromEntries(identity.map(f=>[f,first[f]])):null,
-      chart:chart(left,rows,n,homogeneous), agreement:agreement(rows,homogeneous,first.kind)};
+      chart:control, agreement:agreement(rows,homogeneous,first.kind),
+      followUp:control.status==='computed'?agreement(rows.filter(r=>screened.has(r.id)),homogeneous,first.kind):null};
   }
 
   function sample() {
