@@ -31,10 +31,32 @@ const StatisticsTools = (() => {
   function summary(rows,index) {
     let count=0,missing=0,invalid=0,total=0,min=Infinity,max=-Infinity;
     for(const row of rows){const raw=String(row[index]??'').trim(),n=numeric(raw);if(!raw){missing++;continue;}if(n===null){invalid++;continue;}count++;total+=n;min=Math.min(min,n);max=Math.max(max,n);}
-    return {count,missing,invalid,min:count?min:null,max:count?max:null,mean:count?total/count:null};
+    let mean = count ? total / count : null;
+    if (!Number.isFinite(total)) {
+      // Revisit the same valid cells in [-1, 1] only if their sum overflowed.
+      const scale = Math.max(Math.abs(min), Math.abs(max));
+      let scaled = 0;
+      for (const row of rows) {
+        const n = numeric(row[index]);
+        if (n !== null) scaled += n / scale;
+      }
+      mean = (scaled / count) * scale;
+    }
+    return {count,missing,invalid,min:count?min:null,max:count?max:null,mean};
+  }
+  function csvCell(value) {
+    let s = String(value ?? '');
+    const trimmed = s.trim();
+    // Keep the importer's strict finite decimal grammar. Never strip an existing apostrophe.
+    if (/^[+-]/.test(trimmed) && numeric(trimmed) !== null) {
+      s = trimmed;
+    } else if (/^\s*[=+\-@]/.test(s) || /^[\t\r\n]/.test(s)) {
+      s = "'" + s;
+    }
+    return '"' + s.replace(/"/g,'""') + '"';
   }
   function csv(rows) {
-    return '\uFEFF'+rows.map(row=>row.map(v=>{let s=String(v??'');if(/^[\s]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}).join(',')).join('\r\n');
+    return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
   }
   function simulate(seed,baseline,variation) {
     if(!Number.isInteger(seed)||seed<0||seed>99999||!Number.isFinite(baseline)||baseline<0||baseline>1000000||!Number.isFinite(variation)||variation<0||variation>100)throw Error('시드 0–99999, 기준 건수 0–1,000,000, 변동폭 0–100%를 입력하세요.');

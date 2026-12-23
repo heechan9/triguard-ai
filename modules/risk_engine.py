@@ -4,6 +4,9 @@ TriGuard AI - Risk Score 계산 엔진
 인력 / 감염병 DC / 물자 / 통합 Risk Score
 """
 
+import math
+from numbers import Real
+
 import numpy as np
 import pandas as pd
 from modules.preprocess import safe_divide
@@ -63,16 +66,27 @@ def validate_weights(weights: dict, name: str) -> list:
     return warnings
 
 
-def clip_score(score: float) -> float:
-    """Risk Score를 0~100 범위로 제한."""
+def _finite_score(score: float) -> float:
+    """Keep missing or invalid scores out of all three grade categories."""
+    if isinstance(score, (bool, np.bool_)) or not isinstance(score, Real):
+        raise ValueError("점수를 판정할 수 없습니다. 수치 입력을 확인하세요.")
     try:
-        return float(np.clip(score, 0.0, 100.0))
-    except Exception:
-        return 0.0
+        value = float(score)
+    except OverflowError as exc:
+        raise ValueError("점수가 표현 범위를 벗어났습니다.") from exc
+    if not math.isfinite(value):
+        raise ValueError("점수를 판정할 수 없습니다. 결측값과 무한대를 확인하세요.")
+    return value
+
+
+def clip_score(score: float) -> float:
+    """유효한 점수만 0~100 범위로 제한."""
+    return min(100.0, max(0.0, _finite_score(score)))
 
 
 def grade(score: float) -> str:
     """점수 → 위험 등급."""
+    score = _finite_score(score)
     if score >= GRADE_DANGER:
         return "위험"
     elif score >= GRADE_CAUTION:
@@ -205,12 +219,10 @@ def calc_disease_dc(
     warnings = validate_weights(WEIGHTS_DISEASE, "감염병 DC")
 
     # ② 질병 등급 가중합
-    try:
-        grade_score = clip_score(
-            np.log1p(national_weighted) / np.log1p(10000) * 100
-        ) if national_weighted and national_weighted > 0 else 0.0
-    except Exception:
-        grade_score = 0.0
+    national_weighted = _finite_score(national_weighted)
+    grade_score = clip_score(
+        np.log1p(national_weighted) / np.log1p(10000) * 100
+    ) if national_weighted > 0 else 0.0
 
     # ③ 인플루엔자 유행강도
     if influenza_df is not None and not influenza_df.empty:
@@ -397,10 +409,15 @@ def calc_integrated_risk(
     if manpower_df is None or manpower_df.empty:
         return pd.DataFrame(), ["인력 Risk 데이터가 없습니다."]
 
+    disease_dc = _finite_score(disease_dc)
+    material_score = _finite_score(material_score)
     result = manpower_df.copy()
+    result["인력Risk"] = result["인력Risk"].map(_finite_score)
 
     if jibang_dc_df is not None and not jibang_dc_df.empty:
         dc_lookup = jibang_dc_df[["지방청", "감염병DC"]].copy().reset_index(drop=True)
+        # Only an absent join key may use the documented national fallback.
+        dc_lookup["감염병DC"] = dc_lookup["감염병DC"].map(_finite_score)
         result = result.merge(dc_lookup, on="지방청", how="left")
 
         unmatched = result[result["감염병DC"].isna()]["지방청"].tolist()

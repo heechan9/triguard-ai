@@ -27,3 +27,35 @@ test('CSV download fallback retains exact data without Blob URL support',()=>{
  let created=false;
  assert.equal(t.csvURL(rows,{createObjectURL:b=>{created=!!b;return 'blob:test';}},Blob),'blob:test');assert.equal(created,true);
 });
+
+test('export and direct re-import preserve the signed numeric sample',()=>{
+ const rows=[['A','-4'],['B','+3'],['C','0'],['D','1,000'],['E',''],['F','na']];
+ const expected={count:4,missing:1,invalid:1,min:-4,max:1000,mean:249.75};
+ const parsed=t.parseCSV(t.csv([['id','value'],...rows]));
+ assert.deepEqual(parsed.rows,rows);
+ assert.deepEqual(t.summary(rows,1),expected);
+ assert.deepEqual(t.summary(parsed.rows,1),expected);
+});
+
+test('only plain finite signed decimals are numeric, never expressions',()=>{
+ const values=['-1,234.50',' +2.5 ','-0','+0001'];
+ const texts=['=1+2','+2+3','-2+3','@x',' \t=2','+1,2','-2e9',"'"+'-4','+'+'9'.repeat(309)];
+ const {rows}=t.parseCSV(t.csv([['v'],...values.concat(texts).map(v=>[v])]));
+ assert.deepEqual(rows.slice(0,values.length).map(([v])=>t.numeric(v)),[-1234.5,2.5,-0,1]);
+ for (const [i,raw] of texts.entries()) {
+   const v=rows[i+values.length][0];
+   assert.equal(v,raw.startsWith("'")?raw:"'"+raw);
+   assert.equal(t.numeric(v),null);
+ }
+});
+
+test('means stay finite when intermediate sums overflow in either direction',()=>{
+ const big='1'+'0'.repeat(308), neg='-'+big;
+ const mean=(...cells)=>t.summary(cells.map(v=>[v]),0).mean;
+ assert.equal(mean(big,big,'','bad'),1e308);
+ assert.equal(mean(neg,neg),-1e308);
+ assert.equal(mean(big,big,neg,neg),0);
+ assert.ok(Math.abs(mean(big,big,neg)/1e308-1/3)<1e-15);
+ assert.equal(mean('','bad'),null);
+ assert.equal(mean('0','0'),0);
+});
