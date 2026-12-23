@@ -16,6 +16,38 @@
     <p>기준 시각까지 받은 자료만 비교합니다. 단위나 정의가 달라진 기록은 별도로 보류합니다.</p>
     <p>Review local measurements by release time, unit and definition. Files stay on this device.</p>
   </div>
+  <details id="joint-review" class="panel">
+    <summary>결측과 지연이 겹치면 10건을 어떻게 나눌까?</summary>
+    <p>같은 합성 자료 10만 행을 2,000행씩 나눠 구간마다 10건을 고릅니다. 결과가 늦게 도착하면 학습에 쓸 수 있는 과거 기록이 줄어듭니다. 여섯 번째 지표가 빠진 행에는 학습 자료의 중앙값을 넣었습니다.</p>
+    <div class="joint-select">
+      <label>결과 수신 지연<select id="joint-lag"><option value="2">2일</option><option value="7" selected>7일</option><option value="14">14일</option></select></label>
+      <label>지표가 빠질 확률<select id="joint-rate"><option value="5">5%</option><option value="20" selected>20%</option><option value="40">40%</option></select></label>
+      <label>구간당 시간 한도<select id="joint-limit"><option value="10">10분</option><option value="12" selected>12분</option><option value="14">14분</option></select></label>
+    </div>
+    <p>시간은 가정값입니다. 값이 있으면 1분, 빠졌으면 2분으로 계산합니다. 시간 한도를 바꿔도 처음 고른 10건은 그대로입니다.</p>
+    <p id="joint-context" role="status"></p>
+    <div class="scroll" role="region" aria-label="시간 한도별 비교" tabindex="0"><table>
+      <caption>합성 위험 등급 포착 · 새 포착과 추가 누락은 전체 순위 대비</caption>
+      <thead><tr><th scope="col">검토 방식</th><th scope="col">포착 수</th><th scope="col">새 포착</th><th scope="col">추가 누락</th><th scope="col">시간 초과 구간</th><th scope="col">공통 가능 구간의 순증</th></tr></thead>
+      <tbody id="joint-rows"></tbody>
+    </table></div>
+    <p id="joint-limit-note"></p>
+    <p id="joint-audit"></p>
+    <details><summary>같은 행을 세 번 검토하면 누가 계속 빠질까?</summary>
+      <p>위 선택과 별도로 7일 지연과 결측 확률 20%를 고정했습니다. 같은 행에서 가리는 위치만 세 차례 바꿨습니다. 교대 방식은 상위 8건을 유지하고 남은 두 자리에 아직 고르지 않은 행을 우선합니다.</p>
+      <div class="scroll" role="region" aria-label="반복 검토 결과" tabindex="0"><table>
+        <caption>회당 500건 · 전체 1,500자리</caption>
+        <thead><tr><th scope="col">방식</th><th scope="col">고유 검토 행</th><th scope="col">회차별 누락 합계</th><th scope="col">3회 모두 놓친 위험 행</th></tr></thead>
+        <tbody id="joint-rounds"></tbody>
+      </table></div>
+      <p>누락 합계는 같은 행을 최대 세 번 셉니다. 세 번 모두 놓친 위험 행은 원본당 한 번만 셉니다. 검토 대상으로 골랐다고 해서 실제로 문제가 해결됐다는 뜻은 아닙니다.</p>
+    </details>
+    <details><summary>어떤 검토 기록을 보류했을까?</summary>
+      <p>별도 가상 사례에서 두 경로의 기록이 일치하는지 확인했습니다. 같은 출처에서 온 사본은 독립된 확인으로 세지 않습니다.</p>
+      <ol id="joint-checks"></ol><p id="joint-timing"></p>
+    </details>
+    <p class="joint-foot">동일한 10만 행을 조건마다 재사용했습니다. 이 표는 저장된 실험 결과를 보여줍니다. 사용자 CSV·지역 점수에 적용하지 않습니다.</p>
+  </details>
   <details id="lab" class="panel">
     <summary>합성 실험 결과 보기 · 검토 건수를 줄이면 무엇을 놓칠까?</summary>
     <p>각 2,000행씩 50구간에 규칙상 양성은 총 66건입니다. 아래는 별도 Python 실험의 고정 예시입니다. 업로드한 CSV 또는 실제 지역 자료의 결과와 무관합니다.</p>
@@ -115,5 +147,7 @@
 <script src="quality-core.js"></script>
 <script src="quality-xlsx.js"></script>
 <script src="quality-ui.js"></script>
+<script src="joint-data.js"></script>
+<script src="joint-ui.js"></script>
 </body>
 </html>

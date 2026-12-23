@@ -12,7 +12,7 @@ def bundle(root: Path):
     css = (root / 'quality.css').read_text(encoding='utf-8')
     page = page.replace('<link rel="stylesheet" href="quality.css">', '<style>' + css + '</style>')
     hashes = []
-    for name in ('release-version', 'statistics-tools', 'quality-core', 'quality-xlsx', 'quality-ui'):
+    for name in ('release-version', 'statistics-tools', 'quality-core', 'quality-xlsx', 'quality-ui', 'joint-data', 'joint-ui'):
         src = (root / (name + '.js')).read_text(encoding='utf-8')
         tag = f'<script src="{name}.js"></script>'
         if page.count(tag) != 1 or '</script' in src.lower():
