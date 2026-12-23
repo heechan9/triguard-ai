@@ -267,3 +267,26 @@ a:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(
 .quality-form button{justify-self:start;}
 .quality-record{border-top:1px solid var(--line);margin-top:24px;padding-top:16px;overflow-wrap:anywhere;}
 .quality-record p,.quality-record li{white-space:pre-wrap;}
+
+#csv-recheck {min-width:0;overflow-wrap:anywhere}
+.recheck-heading {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.recheck-heading h3 {margin:0}
+.recheck-heading p {margin:.3em 0}
+#pairExample {background:var(--cyan);color:var(--navy-950);font-weight:700}
+#pairError {color:var(--amber)}
+#pairFields label {flex-wrap:wrap}
+#pairFields input,#pairFields select {box-sizing:border-box;min-width:0;max-width:100%}
+#pairResult {padding-top:14px;border-top:1px solid var(--line)}
+#pairResult summary {cursor:pointer;color:var(--cyan)}
+.pair-metrics {display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.pair-metrics div {background:var(--navy-900);padding:14px;border-left:3px solid var(--line-strong);font-size:14px}
+.pair-metrics strong {display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.pair-metrics .cleared {border-left-color:var(--green)}
+.pair-metrics .newIssue {border-left-color:var(--amber)}
+.pair-pick {margin:16px 0;padding:16px;background:var(--navy-900)}
+#pairPlan,#pairEvidence {white-space:pre-line;color:var(--ink)}
+#pairTable {max-height:430px;margin-top:16px}
+#pairTable td,#pairTable th {white-space:normal;text-align:left;min-width:70px;max-width:220px;overflow-wrap:anywhere}
+#pairTable th {font-size:13px;color:var(--ink)}
+#pairTable caption {text-align:left;padding:10px 0}
+@media(max-width:720px){.pair-metrics{grid-template-columns:repeat(2,1fr)}.pair-metrics div{padding:10px}#pairFields label{width:100%}}
