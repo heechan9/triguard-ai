@@ -4,12 +4,11 @@ TriGuard AI - 지역별 병력운용 Risk Score 분석 및 조기경보 시스�
 2026 병무청·방위사업청·질병관리청 합동 공공데이터·AI 활용 경진대회 출품작
 """
 
-import io
 import os
 import streamlit as st
 import pandas as pd
-import traceback
 
+from modules.review_panel import regional_panel, review_panel
 from modules.preprocess import (
     load_csv,
     load_csv_from_upload,
@@ -136,7 +135,9 @@ auto_count = sum(1 for v in auto_files_found.values() if v)
 
 with st.sidebar:
     st.header("실행 설정")
-    mode = st.radio("실행 모드", ["실제 데이터 모드", "시뮬레이션 모드"], index=0)
+    mode = st.radio("실행 모드", ["실제 데이터 모드", "시뮬레이션 모드", "점검 우선순위"], index=0)
+
+    st.caption("점검 우선순위에서 예제나 결과 CSV로 검토 방식을 비교할 수 있습니다.")
 
     if mode == "실제 데이터 모드":
         if auto_count > 0:
@@ -148,21 +149,21 @@ with st.sidebar:
 
         if not use_auto or auto_count == 0:
             st.subheader("병무청")
-            f_exam   = st.file_uploader("병역판정검사_현황.csv",   type="csv", key="exam")
-            f_enlist = st.file_uploader("현역병_입영현황.csv",     type="csv", key="enlist")
-            f_exempt = st.file_uploader("병역면제자_관리현황.csv", type="csv", key="exempt")
+            f_exam   = st.file_uploader("병역판정검사_현황.csv",   type="csv", max_upload_size=10, key="exam")
+            f_enlist = st.file_uploader("현역병_입영현황.csv",     type="csv", max_upload_size=10, key="enlist")
+            f_exempt = st.file_uploader("병역면제자_관리현황.csv", type="csv", max_upload_size=10, key="exempt")
             st.subheader("질병관리청")
-            f_regional = st.file_uploader("지역별_감염병_발생현황.csv",  type="csv", key="regional")
-            f_national = st.file_uploader("질병별_감염병_발생현황.csv",  type="csv", key="national")
-            f_flu      = st.file_uploader("인플루엔자_표본감시.csv",     type="csv", key="flu")
-            f_ari      = st.file_uploader("급성호흡기감염증.csv",        type="csv", key="ari")
+            f_regional = st.file_uploader("지역별_감염병_발생현황.csv",  type="csv", max_upload_size=10, key="regional")
+            f_national = st.file_uploader("질병별_감염병_발생현황.csv",  type="csv", max_upload_size=10, key="national")
+            f_flu      = st.file_uploader("인플루엔자_표본감시.csv",     type="csv", max_upload_size=10, key="flu")
+            f_ari      = st.file_uploader("급성호흡기감염증.csv",        type="csv", max_upload_size=10, key="ari")
             st.subheader("방위사업청")
-            f_dapa_dom     = st.file_uploader("국내조달_계약정보.csv",            type="csv", key="dapa_dom")
-            f_dapa_for     = st.file_uploader("국외조달_계약정보.csv",            type="csv", key="dapa_for")
-            f_dapa_bidders = st.file_uploader("국내조달_입찰참여업체정보.csv",    type="csv", key="dapa_bidders")
-            f_strategic    = st.file_uploader("전략물자_품목키워드.csv",           type="csv", key="strategic")
+            f_dapa_dom     = st.file_uploader("국내조달_계약정보.csv",            type="csv", max_upload_size=10, key="dapa_dom")
+            f_dapa_for     = st.file_uploader("국외조달_계약정보.csv",            type="csv", max_upload_size=10, key="dapa_for")
+            f_dapa_bidders = st.file_uploader("국내조달_입찰참여업체정보.csv",    type="csv", max_upload_size=10, key="dapa_bidders")
+            f_strategic    = st.file_uploader("전략물자_품목키워드.csv",           type="csv", max_upload_size=10, key="strategic")
             st.subheader("행정안전부")
-            f_population   = st.file_uploader("행정안전부_연령별_주민등록_인구현황.csv", type="csv", key="population")
+            f_population   = st.file_uploader("행정안전부_연령별_주민등록_인구현황.csv", type="csv", max_upload_size=10, key="population")
         else:
             f_exam = f_enlist = f_exempt = None
             f_regional = f_national = f_flu = f_ari = None
@@ -170,7 +171,11 @@ with st.sidebar:
             f_population = None
 
         st.divider()
-        st.caption("파일 미업로드 시 시뮬레이션 데이터 사용")
+        st.caption("직접 업로드할 때는 병역판정검사 파일이 필요합니다. 파일당 최대 10 MiB입니다.")
+
+if mode == "점검 우선순위":
+    review_panel()
+    st.stop()
 
 # ─────────────────────────────────────────────
 # 가중치 검증
@@ -197,6 +202,7 @@ if mode == "시뮬레이션 모드":
     render_kpi_cards(result_df)
     render_result_table(result_df)
     render_bar_chart(result_df, "통합Risk", "")
+    regional_panel(result_df, simulation=True)
     st.markdown("---")
     render_response_guide(result_df)
     st.stop()
@@ -210,24 +216,18 @@ def _cached_load_csv(path: str) -> pd.DataFrame:
     return load_csv(path)
 
 
-@st.cache_data(show_spinner=False)
-def _cached_load_upload(data: bytes, filename: str) -> pd.DataFrame:
-    class _BytesFile(io.BytesIO):
-        def __init__(self, raw: bytes, name: str):
-            super().__init__(raw)
-            self.name = name
-
-    return load_csv_from_upload(_BytesFile(data, filename))
-
-
 def _load_raw(key, uploaded_file):
     if use_auto and auto_files_found.get(key):
         return _cached_load_csv(auto_files_found[key])
-    if uploaded_file:
-        data = uploaded_file.read()
-        uploaded_file.seek(0)
-        return _cached_load_upload(data, uploaded_file.name)
+    if uploaded_file is not None:
+        # Apply the bounded reader before allocating a second copy. Never cache user files.
+        try:
+            return load_csv_from_upload(uploaded_file)
+        except ValueError as exc:
+            st.error(f"CSV 입력 오류 ({key}) · {exc}")
+            st.stop()
     return None
+
 
 if not use_auto:
     uploaded_any = any([f_exam, f_enlist, f_exempt, f_regional, f_national,
@@ -352,7 +352,7 @@ with st.spinner("인력 Risk 계산 중..."):
         manpower_df, mp_warnings = calc_manpower_risk(exam_df, enlist_df, exempt_df, population_df)
         all_warnings.extend(mp_warnings)
     except Exception as e:
-        st.error(f"인력 Risk 계산 실패: {e}\n{traceback.format_exc()}")
+        st.error(f"인력 Risk 계산 실패 · {e}")
         st.stop()
 
 with st.spinner("감염병 DC 계산 중..."):
@@ -392,7 +392,7 @@ render_warnings(all_warnings)
 st.subheader("통합 위험 평가")
 render_kpi_cards(result_df)
 
-tab1, tab2, tab3, tab4 = st.tabs(["지도", "분석 결과", "상세 정보", "맞춤 대응 가이드"])
+tab1, tab2, tab3, tab4, review_tab = st.tabs(["지도", "분석 결과", "상세 정보", "맞춤 대응 가이드", "점검 명단"])
 
 with tab1:
     st.markdown("#### 지방청별 Risk Score 분포")
@@ -407,9 +407,11 @@ with tab1:
         render_map(result_df, "감염병DC", "")
 
 with tab2:
-    top3 = result_df.nlargest(3, "통합Risk")[["지방청", "통합Risk", "인력Risk", "감염병DC", "물자Risk", "위험등급"]]
-    st.error(f"🚨 우선점검 권역: {' · '.join(top3['지방청'].tolist())}")
-    st.dataframe(top3.reset_index(drop=True), use_container_width=True, hide_index=True)
+    top3 = result_df.sort_values(["통합Risk", "지방청"], ascending=[False, True]).head(3)[
+        ["지방청", "통합Risk", "인력Risk", "감염병DC", "물자Risk", "위험등급"]
+    ]
+    st.info(f"우선점검 권역: {' · '.join(top3['지방청'].tolist())}")
+    st.dataframe(top3.reset_index(drop=True), width="stretch", hide_index=True)
     st.caption("위험·주의 등급 기준은 유지하되, 같은 등급 내 Score 기준 우선순위 판단용입니다.")
 
     st.markdown("---")
@@ -469,6 +471,9 @@ with tab2:
         file_name="triguard_risk_result.csv",
         mime="text/csv",
     )
+
+with review_tab:
+    regional_panel(result_df)
 
 with tab3:
     st.markdown("#### 상세 위험 요인 분석")

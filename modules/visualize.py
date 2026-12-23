@@ -130,7 +130,7 @@ def render_result_table(result_df: pd.DataFrame):
         score_cols=["인력Risk", "감염병DC", "물자Risk", "통합Risk"],
         grade_col="위험등급"
     )
-    st.dataframe(styled, use_container_width=True, height=460)
+    st.dataframe(styled, width="stretch", height=460)
 
 
 # ─────────────────────────────────────────────
@@ -166,7 +166,7 @@ def render_bar_chart(result_df: pd.DataFrame, score_col: str = "통합Risk", tit
     )
     fig.add_vline(x=60, line_dash="dash", line_color="#e74c3c", annotation_text="위험", annotation_position="top")
     fig.add_vline(x=35, line_dash="dash", line_color="#f1c40f", annotation_text="주의", annotation_position="top")
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 # ─────────────────────────────────────────────
@@ -255,7 +255,7 @@ def render_map(result_df: pd.DataFrame, score_col: str = "통합Risk", title: st
             font=dict(color="white", size=13),
         ),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     st.caption("마우스를 지역 위에 올리면 지방청명, Risk Score, 위험등급을 확인할 수 있습니다.")
     st.caption("※ 지방청 권역이 여러 시도에 걸치는 경우(예: 부산울산, 대구경북) 해당 시도에 동일 점수 표시")
 
@@ -276,19 +276,19 @@ def render_manpower_detail(manpower_df: pd.DataFrame):
 
     display = manpower_df[cols].copy().sort_values("인력Risk", ascending=False).reset_index(drop=True)
     styled = apply_risk_style(display, score_cols=["인력Risk"])
-    st.dataframe(styled, use_container_width=True)
+    st.dataframe(styled, width="stretch")
 
 
 def render_disease_components(components: dict, dc_score: float):
     st.metric("감염병 Disruption Coefficient (전국 대표값)", f"{dc_score:.1f} / 100")
     comp_df = pd.DataFrame(list(components.items()), columns=["지표", "점수"])
-    st.dataframe(comp_df, use_container_width=True)
+    st.dataframe(comp_df, width="stretch")
 
 
 def render_material_components(components: dict, mat_score: float):
     st.metric("물자 Risk Score (전국)", f"{mat_score:.1f} / 100")
     comp_df = pd.DataFrame(list(components.items()), columns=["지표", "점수"])
-    st.dataframe(comp_df, use_container_width=True)
+    st.dataframe(comp_df, width="stretch")
 
 
 # ─────────────────────────────────────────────
@@ -410,7 +410,7 @@ def render_forecast(forecast_df: pd.DataFrame):
         return ""
 
     styled = forecast_df.style.map(color_change, subset=["등급변화"])
-    st.dataframe(styled, use_container_width=True)
+    st.dataframe(styled, width="stretch")
 
     fig = go.Figure()
     fig.add_trace(go.Bar(
@@ -435,7 +435,7 @@ def render_forecast(forecast_df: pd.DataFrame):
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def render_cross_agency(cross: dict):
@@ -453,8 +453,8 @@ def render_cross_agency(cross: dict):
             height=360,
             paper_bgcolor="rgba(0,0,0,0)",
         )
-        st.plotly_chart(fig, use_container_width=True)
-        st.dataframe(contrib_df, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
+        st.dataframe(contrib_df, width="stretch")
 
     col1, col2 = st.columns(2)
     corr_mp_dc  = cross.get("correlation_mp_dc")
@@ -480,7 +480,7 @@ def render_cross_agency(cross: dict):
             plot_bgcolor="rgba(0,0,0,0)",
             paper_bgcolor="rgba(0,0,0,0)",
         )
-        st.plotly_chart(fig2, use_container_width=True)
+        st.plotly_chart(fig2, width="stretch")
 
     heatmap = cross.get("jibang_risk_matrix")
     if heatmap is not None and not heatmap.empty:
@@ -498,7 +498,7 @@ def render_cross_agency(cross: dict):
             height=420,
             paper_bgcolor="rgba(0,0,0,0)",
         )
-        st.plotly_chart(fig3, use_container_width=True)
+        st.plotly_chart(fig3, width="stretch")
 
 
 def render_scenario(scenario_df: pd.DataFrame, region: str):
@@ -519,8 +519,8 @@ def render_scenario(scenario_df: pd.DataFrame, region: str):
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
     )
-    st.plotly_chart(fig, use_container_width=True)
-    st.dataframe(scenario_df, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
+    st.dataframe(scenario_df, width="stretch")
 
 
 # ─────────────────────────────────────────────
@@ -590,7 +590,7 @@ def render_feature_importance(feat_imp_df: pd.DataFrame):
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def render_cross_agency_scatter(scatter_df: pd.DataFrame, correlation: float, insight: str):
@@ -619,7 +619,7 @@ def render_cross_agency_scatter(scatter_df: pd.DataFrame, correlation: float, in
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     st.info(f"💡 {insight}")
 
 
@@ -660,7 +660,7 @@ def render_manpower_trend(trend_df: pd.DataFrame):
         paper_bgcolor="rgba(0,0,0,0)",
         legend=dict(orientation="h", yanchor="bottom", y=1.02),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
 
 def render_anomaly_table(anomaly_df: pd.DataFrame):
@@ -674,4 +674,4 @@ def render_anomaly_table(anomaly_df: pd.DataFrame):
         return [""] * len(row)
 
     styled = anomaly_df.style.apply(highlight_anomaly, axis=1)
-    st.dataframe(styled, use_container_width=True)
+    st.dataframe(styled, width="stretch")
