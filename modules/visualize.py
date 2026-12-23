@@ -534,6 +534,9 @@ def render_ml_prediction(pred_df: pd.DataFrame, report: dict):
 
     if report["missing"]:
         st.warning("학습 자료가 없는 등급은 평가 불가입니다. 해당 등급: " + ", ".join(report["missing"]))
+    synthetic_only = [g for g, n in report["supplied"].items() if not n and report["synthetic"][g]]
+    if synthetic_only:
+        st.info("합성 자료에만 있는 등급은 입력 자료에서 검증할 수 없습니다. " + ", ".join(synthetic_only))
     st.caption("규칙 등급 재현 실험입니다. 독립된 사후 사건에 대한 성능은 확인되지 않았습니다.")
     rows = []
     for grade, count in report["supplied"].items():
@@ -555,7 +558,7 @@ def render_ml_prediction(pred_df: pd.DataFrame, report: dict):
         st.caption(f'{report["folds"]}겹 교차검증 · 각 행을 학습에서 제외했을 때의 판정을 합산했습니다. '
                    '비교 기준은 각 학습 구간의 최다 등급입니다. 표본이 없는 등급은 평가할 수 없습니다.')
     else:
-        st.info("표본이 한 건뿐인 등급이 있어 교차검증을 보류했습니다.")
+        st.info("입력에 두 등급 이상이 있고 관측된 각 등급에 두 건 이상이 필요합니다. 입력 또는 혼합 자료의 표본 부족으로 교차검증을 보류했습니다.")
 
     with st.expander("학습 자료에 다시 적용한 결과"):
         st.caption("학습된 등급 사이의 모델 출력 비율입니다. 실제 사건 확률로 해석할 수 없습니다.")

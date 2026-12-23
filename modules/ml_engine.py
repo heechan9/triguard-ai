@@ -104,7 +104,10 @@ def grade_metrics(y, predicted, baseline):
 
 def _validate_folds(x, y, supplied, seed):
     counts = np.bincount(y, minlength=len(GRADE_ORDER))
-    folds = min(5, int(counts[counts > 0].min()))
+    # Augmentation must not supply the missing replication in the original cohort.
+    input_counts = np.bincount(y[:supplied], minlength=len(GRADE_ORDER))
+    present = input_counts[input_counts > 0]
+    folds = min(5, int(present.min()), int(counts[counts > 0].min())) if len(present) >= 2 else 0
     result = {
         "supplied": _counts(y[:supplied]), "synthetic": _counts(y[supplied:]),
         "missing": [GRADE_REVERSE[i] for i in np.flatnonzero(counts == 0)],
@@ -153,7 +156,7 @@ def train_with_validation(result_df: pd.DataFrame, n_simulated: int = 300, seed:
 
 
 def train_risk_model(result_df: pd.DataFrame, n_simulated: int = 300, seed: int = 42):
-    """Legacy four-item interface. The CV mean is None if a class has one row."""
+    """Legacy four-item interface. The CV mean is None for insufficient input support."""
     model, scaler, importance, report = train_with_validation(result_df, n_simulated, seed)
     return model, scaler, importance, report["fold_mean"]
 

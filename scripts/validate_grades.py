@@ -125,9 +125,12 @@ def main():
     parser.add_argument("--outcomes", type=Path, help="Local folder with three de-identified CSV files")
     parser.add_argument("--seed", type=int, default=42, help="Simulation seed, default 42")
     args = parser.parse_args()
-    external = independent_outcomes(args.outcomes) if args.outcomes else {"status": "no_outcomes"}
-    print(json.dumps({"independent": external, "seed": args.seed, "rule_benchmark": compare_samples(args.seed)},
-                     ensure_ascii=False, allow_nan=False, indent=2))
+    if args.outcomes is not None:
+        result = {"independent": independent_outcomes(args.outcomes)}
+    else:
+        result = {"independent": {"status": "no_outcomes"}, "seed": args.seed,
+                  "rule_benchmark": compare_samples(args.seed)}
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2))
 
 
 if __name__ == "__main__":

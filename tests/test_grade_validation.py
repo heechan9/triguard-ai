@@ -1,5 +1,8 @@
 """Synthetic regression checks. None of these fixtures are field outcomes."""
 import csv
+import io
+import json
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -10,7 +13,7 @@ import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 
 from modules import ml_engine as ml
-from scripts.validate_grades import _quota, independent_outcomes
+from scripts.validate_grades import _quota, independent_outcomes, main
 
 
 def fixture(labels):
@@ -46,6 +49,21 @@ class GradeChecks(unittest.TestCase):
         self.assertIsNone(mean)
         with self.assertRaises(ValueError):
             ml.train_with_validation(df.iloc[:2], 0)
+
+    def test_augmentation_cannot_hide_sparse_input(self):
+        for labels in [["정상"] + ["주의"] * 13, ["주의"] * 14]:
+            df = fixture(labels)
+            _, _, _, report = ml.train_with_validation(df, 300, 42)
+            self.assertGreater(report["synthetic"]["정상"], 100)
+            self.assertEqual(report["folds"], 0)
+            self.assertIsNone(report["fold_mean"])
+            self.assertIsNone(report["input_only"])
+            self.assertIsNone(report["mixed"])
+
+    def test_smallest_supplied_grade_caps_splits_even_with_augmentation(self):
+        _, _, _, report = ml.train_with_validation(fixture(["정상", "주의"] * 2), 300, 42)
+        self.assertEqual(report["folds"], 2)
+        self.assertEqual(report["input_only"]["rows"], 4)
 
     def test_invalid_labels_and_features_are_not_normal_examples(self):
         for k, value in [(ml.LABEL_COL, "unknown"), (ml.LABEL_COL, pd.NA),
@@ -124,6 +142,17 @@ class OutcomeChecks(unittest.TestCase):
         self.assertEqual(scores["recall"]["위험"], 0)
         self.assertIsNone(scores["recall"]["주의"])
         self.assertNotIn("observed_at", str(scores))
+
+    def test_outcomes_cli_does_not_train_or_compare_simulated_models(self):
+        self.evaluate()
+        with patch.object(sys, "argv", ["validate_grades", "--outcomes", str(self.root)]), \
+                patch("scripts.validate_grades.compare_samples") as compare, \
+                patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            main()
+            compare.assert_not_called()
+            result = json.loads(stdout.getvalue())
+            self.assertEqual(list(result), ["independent"])
+            self.assertEqual(result["independent"]["metrics"]["recall"]["위험"], 0.0)
 
     def test_reject_incomplete_tracking_and_duplicate_ids(self):
         self.labels.append(self.labels[-1])
