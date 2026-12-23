@@ -14,15 +14,15 @@ import streamlit as st
 # ─────────────────────────────────────────────
 
 GRADE_COLORS = {
-    "정상": "#2ecc71",
-    "주의": "#f1c40f",
-    "위험": "#e74c3c",
+    "정상": "#43dbb7",
+    "주의": "#f9bb58",
+    "위험": "#ff737c",
 }
 
 GRADE_BG = {
-    "정상": "background-color: #d5f5e3; color: #1a5c34;",
-    "주의": "background-color: #fef9e7; color: #7d6608;",
-    "위험": "background-color: #fadbd8; color: #922b21;",
+    "정상": "background-color: #0d2b29; color: #6ee5c5;",
+    "주의": "background-color: #2b2216; color: #ffd088;",
+    "위험": "background-color: #361b24; color: #ff98a5;",
 }
 
 # ─────────────────────────────────────────────
@@ -39,11 +39,11 @@ def style_score_cell(val) -> str:
     except (ValueError, TypeError):
         return ""
     if v >= 60:
-        return "background-color: #fadbd8; color: #922b21;"
+        return GRADE_BG["위험"]
     elif v >= 35:
-        return "background-color: #fef9e7; color: #7d6608;"
+        return GRADE_BG["주의"]
     else:
-        return "background-color: #d5f5e3; color: #1a5c34;"
+        return GRADE_BG["정상"]
 
 
 def apply_risk_style(df: pd.DataFrame, score_cols: list = None, grade_col: str = "위험등급"):
@@ -89,7 +89,7 @@ def render_result_table(result_df: pd.DataFrame):
 
     styled = apply_risk_style(
         display_df,
-        score_cols=["인력Risk", "감염병DC", "물자Risk", "통합Risk"],
+        score_cols=["통합Risk"],
         grade_col="위험등급"
     )
     st.dataframe(styled.format(precision=2), hide_index=True, width="stretch", height="content")
@@ -106,7 +106,7 @@ def render_bar_chart(result_df: pd.DataFrame, score_col: str = "통합Risk", tit
 
     chart_df = result_df[["지방청", score_col, "위험등급"]].copy()
     chart_df = chart_df.sort_values([score_col, "지방청"], ascending=[True, False])
-    chart_df["color"] = chart_df["위험등급"].map({"정상": "#15957c", "주의": "#df9326", "위험": "#d23d54"})
+    chart_df["color"] = chart_df["위험등급"].map({"정상": "#43c5ac", "주의": "#e8a951", "위험": "#ff6a77"})
 
     fig = go.Figure(go.Bar(
         x=chart_df[score_col],
@@ -119,17 +119,17 @@ def render_bar_chart(result_df: pd.DataFrame, score_col: str = "통합Risk", tit
     ))
     fig.update_layout(
         title=title,
-        xaxis=dict(title="Risk Score", range=[0, 100]),
+        xaxis=dict(title="통합 점수" if score_col == "통합Risk" else score_col, range=[0, 100], gridcolor="#23384b"),
         yaxis=dict(title=""),
         height=530,
         margin=dict(l=10, r=35, t=28, b=10),
         bargap=0.52,
-        font=dict(color="#435b70"),
+        font=dict(color="#c6d6e8"),
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
     )
-    fig.add_vline(x=60, line_dash="dash", line_color="#e74c3c", annotation_text="위험", annotation_position="top")
-    fig.add_vline(x=35, line_dash="dash", line_color="#f1c40f", annotation_text="주의", annotation_position="top")
+    fig.add_vline(x=60, line_dash="dash", line_color="#ff737c", annotation_text="위험", annotation_position="top")
+    fig.add_vline(x=35, line_dash="dash", line_color="#f9bb58", annotation_text="주의", annotation_position="top")
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
 
@@ -148,7 +148,7 @@ def render_manpower_detail(manpower_df: pd.DataFrame):
         return
 
     display = manpower_df[cols].copy().sort_values("인력Risk", ascending=False).reset_index(drop=True)
-    styled = apply_risk_style(display, score_cols=["인력Risk"])
+    styled = apply_risk_style(display)
     st.dataframe(styled, width="stretch")
 
 
@@ -543,7 +543,7 @@ def render_anomaly_table(anomaly_df: pd.DataFrame):
 
     def highlight_anomaly(row):
         if row.get("이상권역", False):
-            return ["background-color: #fadbd8"] * len(row)
+            return ["background-color: #361b24"] * len(row)
         return [""] * len(row)
 
     styled = anomaly_df.style.apply(highlight_anomaly, axis=1)

@@ -112,4 +112,6 @@ def render_map(frame, *, simulation=False, uploaded=False):
     component = st.components.v2.component("triguard.regions", **assets)
     component(key="simulation_map" if simulation else "public_map",
               data=dict(places=places, scores=scores, simulation=simulation, uploaded=uploaded,
-                        thresholds=[GRADE_CAUTION, GRADE_DANGER]))
+                        thresholds=[GRADE_CAUTION, GRADE_DANGER],
+                        meridians=[[lon, project(lon, 36)[0]] for lon in range(124, 132)],
+                        parallels=[[lat, project(128, lat)[1]] for lat in range(33, 39)]))

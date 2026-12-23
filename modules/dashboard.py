@@ -16,9 +16,9 @@ def configure():
         st.html(f"""
             <div class="tg-brand">
               <img src="{logo}" width="42" height="46" alt="">
-              <div>TriGuard <em>AI</em><small>REGIONAL ANALYTICS</small></div>
+              <div>TriGuard <em>AI</em><small>REGIONAL OPERATIONS</small></div>
             </div>
-            <div class="tg-nav-label">분석 모드</div>
+            <div class="tg-nav-label">상황실 메뉴</div>
         """)
 
 
@@ -41,7 +41,7 @@ def sidebar_guide():
 
 def heading(mode, *, auto=False, frame=None):
     titles = {
-        "실제 데이터 모드": ("권역별 위험 현황", "인력·감염병·물자 지표를 종합한 지방청별 점수", "공개자료" if auto else "직접 업로드"),
+        "실제 데이터 모드": ("통합 위험 상황판", "인력 · 감염병 · 물자 지표를 종합한 지방청별 점수", "공개 통계" if auto else "직접 업로드"),
         "시뮬레이션 모드": ("권역별 시뮬레이션", "난수 시드를 바꿔 가상 권역별 점수를 비교하세요.", "가상 자료"),
         "점검 우선순위": ("점검 우선순위", "점검 건수와 시간 한도에 따라 각 방식이 무엇을 놓치는지 비교하세요.", "방식 비교"),
     }

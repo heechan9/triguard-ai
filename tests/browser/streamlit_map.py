@@ -76,7 +76,7 @@ class LocalMap(unittest.TestCase):
         self.assertTrue(any(url.startswith('data:image/svg+xml') for url in icon_urls), icon_urls)
         anchors = page.locator('.area').evaluate_all("""items => items.map((g,i) => {
             const path = g.querySelector('path');
-            const pin = g.getRootNode().querySelectorAll('.marker circle')[i];
+            const pin = g.getRootNode().querySelectorAll('.marker circle:not(.halo)')[i];
             return path.isPointInFill(new DOMPoint(pin.cx.baseVal.value, pin.cy.baseVal.value));
         })""")
         self.assertEqual(anchors, [True]*17)
@@ -99,6 +99,44 @@ class LocalMap(unittest.TestCase):
         page.get_by_role('tab', name='지도').click()
         expect(page.locator('.area')).to_have_count(17)
 
+    def test_situation_board_uses_visible_offices_and_restores_focus(self):
+        page = self.load(1440)
+        expand = page.locator('.expand')
+        expect(page.locator('.leader:visible')).to_have_count(3)
+        expand.click()
+        wall = page.get_by_role('dialog', name='통합 위험 상황판')
+        expect(wall).to_be_visible()
+        expect(wall.locator('.source')).to_have_text('공개 통계 · 비실시간')
+        expect(wall.locator('.count b')).to_have_text(['14', '0', '13', '1'])
+        expect(wall.locator('.leader:visible')).to_have_count(14)
+        expect(wall.locator('.column')).to_have_count(14)
+        expect(wall.locator('.median')).to_have_text('중앙값 38.92')
+        expect(wall.locator('.delta b')).to_have_text('+6.37점')
+        expect(wall.locator('.gauge')).to_be_visible()
+        wall.locator('.column[data-office="충북"]').click()
+        expect(wall.locator('.details strong')).to_have_text('34.13')
+        expect(wall.locator('.delta b')).to_have_text('-4.79점')
+        expect(wall.locator('.badge')).to_have_text('통합 정상')
+        wall.locator('.leader[data-office="경인"]').click()
+        expect(wall.locator('.leader[aria-pressed=true]')).to_have_count(2)
+        expect(wall.locator('.column[aria-pressed=true]')).to_have_count(2)
+        for width, height in [(1280, 720), (1536, 864), (1920, 1080)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            self.assertTrue(wall.evaluate('e => e.scrollWidth <= e.clientWidth + 1'))
+            expect(wall.locator('.leader').last).to_be_in_viewport()
+        wall.locator('.layers').get_by_role('button', name='물자').click()
+        expect(wall.locator('.median')).to_have_text('중앙값 20.43')
+        expect(wall.locator('.leader').first).to_contain_text('경남')
+        wall.locator('.layers').get_by_role('button', name='인력').click()
+        page.keyboard.press('Escape')
+        expect(wall).not_to_be_visible()
+        expect(expand).to_be_focused()
+        expect(page.locator('.details strong')).to_have_text(['12.44', '13.23'])
+        expand.click()
+        page.locator('.close').click()
+        expect(expand).to_be_focused()
+        expect(page.locator('.area')).to_have_count(17)
+
     def test_touch_narrow_layout_and_combined_office(self):
         page = self.load(390, touch=True)
         page.locator('.marker[data-label="부산"] text').tap()
@@ -112,6 +150,16 @@ class LocalMap(unittest.TestCase):
                 expect(box).to_be_visible()
                 self.assertTrue(box.evaluate('el => el.scrollWidth <= el.clientWidth + 1'), (width, selector))
             self.assertEqual(page.locator('.marker').count(), 17)
+        page.set_viewport_size({'width':390, 'height':844})
+        page.locator('.expand').tap()
+        wall = page.locator('.wall')
+        expect(wall).to_be_visible()
+        page.locator('.leader[data-office="제주"]').tap()
+        expect(page.locator('.details strong')).to_have_text('43.34')
+        expect(page.locator('.details strong')).to_be_in_viewport()
+        page.locator('.close').tap()
+        expect(wall).not_to_be_visible()
+        expect(page.locator('.details strong')).to_have_text('43.34')
 
 
 if __name__ == '__main__':

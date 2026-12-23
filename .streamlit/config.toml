@@ -2,18 +2,18 @@
 toolbarMode = "minimal"
 
 [theme]
-base = "light"
-primaryColor = "#087D74"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F0F5F8"
-textColor = "#12273C"
-borderColor = "#DCE5EC"
-baseRadius = "0.65rem"
+base = "dark"
+primaryColor = "#51DAD9"
+backgroundColor = "#060B12"
+secondaryBackgroundColor = "#0F1C2A"
+textColor = "#E7F1FC"
+borderColor = "#25394B"
+baseRadius = "0.4rem"
 showWidgetBorder = true
 
 [theme.sidebar]
-primaryColor = "#4CE0C5"
-backgroundColor = "#0D2034"
-secondaryBackgroundColor = "#18354B"
-textColor = "#EAF6FF"
-borderColor = "#2A4659"
+primaryColor = "#51DAD9"
+backgroundColor = "#090F18"
+secondaryBackgroundColor = "#112434"
+textColor = "#E7F1FC"
+borderColor = "#223546"
