@@ -1,4 +1,5 @@
 """Shared Streamlit shell. Only fixed UI text and numeric counts are rendered as HTML."""
+from base64 import b64encode
 from pathlib import Path
 
 import streamlit as st
@@ -7,13 +8,14 @@ UI = Path(__file__).with_name("ui")
 
 
 def configure():
-    st.set_page_config(page_title="TriGuard AI", page_icon=":material/shield:", layout="wide",
+    logo = "data:image/svg+xml;base64," + b64encode((UI / "brand.svg").read_bytes()).decode("ascii")
+    st.set_page_config(page_title="TriGuard AI", page_icon=logo, layout="wide",
                        initial_sidebar_state="auto")
     st.html(UI / "dashboard.css")
     with st.sidebar:
-        st.html("""
+        st.html(f"""
             <div class="tg-brand">
-              <span aria-hidden="true"></span>
+              <img src="{logo}" width="42" height="46" alt="">
               <div>TriGuard <em>AI</em><small>REGIONAL ANALYTICS</small></div>
             </div>
             <div class="tg-nav-label">분석 모드</div>

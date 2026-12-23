@@ -69,6 +69,11 @@ class LocalMap(unittest.TestCase):
 
     def test_offline_map_and_keyboard(self):
         page = self.load(1440)
+        expect(page.locator('.tg-brand img')).to_be_visible()
+        self.assertTrue(page.locator('.tg-brand img').evaluate('img => img.naturalWidth > 0'))
+        # Some headless Chromium builds do not actually request the favicon.
+        icon_urls = page.locator('link[rel~="icon"]').evaluate_all('els => els.map(e => e.href)')
+        self.assertTrue(any(url.startswith('data:image/svg+xml') for url in icon_urls), icon_urls)
         anchors = page.locator('.area').evaluate_all("""items => items.map((g,i) => {
             const path = g.querySelector('path');
             const pin = g.getRootNode().querySelectorAll('.marker circle')[i];

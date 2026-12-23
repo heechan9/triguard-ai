@@ -10,7 +10,7 @@
 [data-testid="stSidebarUserContent"] {padding:0 0 32px}
 .tg-brand {display:flex;align-items:center;gap:11px;margin:2px 0 38px;color:white;font-size:24px;line-height:1.2;font-weight:780;letter-spacing:-.04em}
 .tg-brand em,.tg-mobile-brand em {color:#56e2c7;font-style:normal}
-.tg-brand > span {display:block;width:42px;height:46px;flex:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2242%22%20height%3D%2246%22%20viewBox%3D%220%200%2042%2046%22%20aria-hidden%3D%22true%22%3E%20%3Cpath%20fill%3D%22%234fe6c2%22%20d%3D%22M21%201%2040%208v13q-1%2015-19%2024Q3%2036%202%2021V8Z%22/%3E%20%3Cpath%20fill%3D%22%230d2639%22%20d%3D%22M21%206%2035%2011v10q0%2011-14%2019Q7%2032%207%2021V11Z%22/%3E%20%3Cpath%20fill%3D%22%2360efd3%22%20d%3D%22M21%2011%2031%2028H11Zm0%207-4%207h8Z%22%20fill-rule%3D%22evenodd%22/%3E%20%3C/svg%3E") center/contain no-repeat}
+.tg-brand img {display:block;width:42px;height:46px;flex:none}
 .tg-brand small {display:block;font:600 10px/1.5 ui-monospace,monospace;color:#94b7ca;letter-spacing:.13em;margin-top:3px}
 .tg-nav-label {color:#94b5c9;font-size:12px;font-weight:620}
 [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] {gap:6px;width:100%}
