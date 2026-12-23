@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>TriGuard | CSV 품질 검토 · Quality review</title>
+  <link rel="stylesheet" href="quality.css">
+</head>
+<body>
+<header><a href="/#csv-recheck" id="home">TriGuard <span> / CSV 비교로 돌아가기</span></a>
+  <a href="downloads/triguard-quality.html" download="triguard-quality.html" id="offline">오프라인 도구 저장 ↓</a></header>
+<main>
+  <div class="intro"><small>TRIGUARD &nbsp; / &nbsp; DATA QUALITY</small>
+    <h1>수치가 달라진 이유부터 확인하세요</h1>
+    <p>기준 시각까지 받은 자료만 비교합니다. 단위나 정의가 달라진 기록은 별도로 보류합니다.</p>
+    <p>Review local measurements by release time, unit and definition. Files stay on this device.</p>
+  </div>
+  <section id="setup" class="panel">
+    <div class="row"><h2>두 파일 비교 <span>Compare snapshots</span></h2>
+      <div class="actions"><button id="demo">가상 예제 복원</button><button id="clear">모두 지우기</button></div></div>
+    <div class="inputs">
+      <label>원본 · Original<input id="before" type="file" accept=".csv"></label>
+      <label>수정본 · Revision<input id="after" type="file" accept=".csv"></label>
+      <label>기준 시각 · As of<input id="cutoff" maxlength="32" spellcheck="false" value="2026-01-31T00:00:00Z"></label>
+      <label>기준 행 수 · Baseline<input id="n" type="number" min="10" max="5000" value="10"></label>
+    </div>
+    <div class="row"><div class="actions"><button id="run" class="main">검토 실행 · Run</button><button id="templateA">원본 예제 CSV</button><button id="templateB">수정본 예제 CSV</button></div>
+    <strong id="mode"></strong></div>
+    <details><summary>입력 양식과 계산 기준 · Input guide</summary>
+      <p>UTF-8 CSV, 파일당 5MB·5,000행 이내. 예제의 12개 열 제목을 유지하세요. 고유 ID로 대응시키고 측정 항목, 단위, 정의 버전, 출처, 자료 종류, 관측 시각을 대조합니다. 한 파일에는 한 계열을 담으세요. 열 순서는 무관합니다.</p>
+      <p><b>kind</b>는 observed, estimated, reference, synthetic 중 하나입니다. <b>use</b>가 permitted로 선언된 행만 계산하며 허가와 출처의 진위는 확인하지 않습니다. 시각은 2026-01-01T10:00:00+09:00처럼 시간대를 포함하세요. available_at은 반복값과 기준값까지 모두 알려진 때입니다.</p>
+      <p>value는 필수이며 repeat와 reference는 같은 단위의 반복값과 대조 기준값입니다. 없으면 비워 두세요. 숫자는 소수점 이하 9자리, 유효숫자 15자리, 절댓값 10¹² 이하의 십진수로 입력하세요. 빈칸은 0으로 대체하지 않습니다.</p>
+      <p>Use both UTF-8 templates, matching IDs and one series. Declare permitted use, the observation time and when all fields were available. Include a time zone. Leave optional repeats and references blank if unknown. A declaration does not verify permission or authenticity.</p>
+    </details>
+    <p id="error" role="alert"></p>
+  </section>
+  <p id="status" role="status"></p>
+  <article id="report" hidden>
+    <div class="row"><div><small id="tag"></small><h2>자료 품질 보고서 <span>Data quality report</span></h2></div>
+      <div class="actions controls"><button id="excel" class="main">Excel ↓</button><button id="pdf">인쇄 · PDF</button><button id="json">감사 기록 JSON ↓</button></div></div>
+    <p id="context"></p>
+    <div class="cards" id="cards"></div>
+    <section class="panel"><h3>외부 자료 점검 <span>Input eligibility</span></h3><div id="profiles"></div>
+      <p>보완 사유는 겹칠 수 있습니다. 비교 가능 여부는 두 파일을 맞춘 뒤 판정합니다. Counts can overlap. Eligibility is not authorization.</p></section>
+    <section class="panel"><h3>기준 구간과 이후 측정값 <span>Individuals chart</span></h3>
+      <p id="chartInfo"></p><div id="plot"></div><p id="plotNote"></p>
+      <p>원본 첫 N행의 평균 ± 3 × 평균 이동범위 ÷ 1.128을 고정합니다. 뒤 구간은 짝이 맞는 수정값만 표시합니다. 관리한계 이탈은 재확인 신호입니다. Fixed original baseline. A signal does not establish a defect.</p>
+    </section>
+    <section class="panel"><h3>반복 측정과 기준값 <span>Measurement agreement</span></h3>
+      <div id="agreement"></div>
+      <p>전체는 수정본의 비교 가능한 모든 짝, 후속은 관리도 기준 구간 이후 판정한 짝입니다. 반복값 − 측정값, 측정값 − 기준값 순서입니다. 한 쌍의 차이만으로 측정 체계의 재현성을 판단할 수 없습니다. All pairs include the baseline period. Follow-up covers screened points only. No Gage R&amp;R conclusion.</p>
+    </section>
+    <section class="panel"><div class="row"><h3>기록별 대조 <span>Record ledger</span></h3>
+      <label class="controls">구분 <select id="filter"><option value="all">전체 · All</option></select></label></div>
+      <p id="scope"></p><div id="ledger"></div>
+      <div class="actions controls"><button id="prev">이전</button><button id="next">다음</button></div>
+    </section>
+    <section class="panel"><h3>재현 확인 <span>Audit replay</span></h3>
+      <div id="audit"></div>
+      <p>같은 두 파일과 설정으로 다시 실행한 뒤 저장했던 감사 JSON을 선택하세요. Recheck version, file bytes, settings and results.</p>
+      <label class="controls">이전 감사 JSON <input id="prior" type="file" accept=".json"></label><p id="match" role="status"></p>
+    </section>
+    <section class="panel"><h3>검토 증빙 <span>Review evidence</span></h3>
+      <p>제출된 선언과 파일의 일치만 점검합니다. 작성자 신원과 실행 여부는 별도 확인하세요. Evidence matching cannot verify authorship or execution.</p>
+      <div class="controls">
+        <p>검토자가 감사 기록과 함께 작성한 증빙 JSON과 근거 파일을 선택하세요. 정적 검토와 미실행 기록은 실행 통과로 집계하지 않습니다.</p>
+        <div class="inputs"><label>검토 선언 · Receipt<input id="receipt" type="file" accept=".json"></label>
+        <label>근거 파일 · Evidence<input id="evidence" type="file"></label></div>
+        <div class="actions"><button id="receiptTemplate">증빙 양식 JSON ↓</button><button id="addReview">대조 후 기록</button></div>
+        <details><summary>검토자 작성법 · Instructions</summary><p>양식에서 reviewer에 검토자 별칭, mode에 static 또는 executed, digest에 근거 파일의 SHA-256을 기입합니다. 실행했다면 command와 정수 exit를 기입하고, 미실행은 not_run으로 두세요. audit은 그대로 보존하세요. 명령은 실행되지 않습니다. Attach evidence by its digest. Command and exit code apply to executed reviews only.</p></details>
+        <p role="status" id="reviewNote"></p>
+      </div>
+      <div id="reviews"></div>
+    </section>
+    <p>파일과 검토 기록은 브라우저에서만 처리합니다. 내보낸 파일에는 ID와 검사 결과가 들어 있습니다. Exported reports include IDs and results. No changes to regional statistics or archived scores.</p>
+  </article>
+</main>
+<script src="release-version.js"></script>
+<script src="statistics-tools.js"></script>
+<script src="quality-core.js"></script>
+<script src="quality-xlsx.js"></script>
+<script src="quality-ui.js"></script>
+</body>
+</html>
