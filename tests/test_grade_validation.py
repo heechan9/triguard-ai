@@ -65,6 +65,16 @@ class GradeChecks(unittest.TestCase):
         self.assertEqual(report["folds"], 2)
         self.assertEqual(report["input_only"]["rows"], 4)
 
+    def test_singleton_synthetic_grade_blocks_mixed_validation(self):
+        # Five rows per supplied grade, with a third grade only in augmentation.
+        synthetic = np.array([[79, 59, 39, 29, 19, 79, 64]], dtype=float)
+        labels = ml._simulation_grades(synthetic)
+        self.assertEqual(labels.tolist(), [2])
+        with patch.object(ml, "_simulation", return_value=(synthetic, labels)):
+            model, _, _, cv_mean = ml.train_risk_model(self.data, n_simulated=1)
+        self.assertEqual(model.classes_.tolist(), [0, 1, 2])
+        self.assertIsNone(cv_mean)
+
     def test_invalid_labels_and_features_are_not_normal_examples(self):
         for k, value in [(ml.LABEL_COL, "unknown"), (ml.LABEL_COL, pd.NA),
                          (ml.FEATURE_COLS[0], np.nan), (ml.FEATURE_COLS[1], np.inf),

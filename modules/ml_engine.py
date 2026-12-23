@@ -156,7 +156,11 @@ def train_with_validation(result_df: pd.DataFrame, n_simulated: int = 300, seed:
 
 
 def train_risk_model(result_df: pd.DataFrame, n_simulated: int = 300, seed: int = 42):
-    """Legacy four-item interface. The CV mean is None for insufficient input support."""
+    """Legacy four-item interface.
+
+    The CV mean is None when the supplied data have fewer than two grades
+    or a grade occurs only once in the supplied or combined data.
+    """
     model, scaler, importance, report = train_with_validation(result_df, n_simulated, seed)
     return model, scaler, importance, report["fold_mean"]
 
