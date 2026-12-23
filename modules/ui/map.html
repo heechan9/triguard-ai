@@ -1,0 +1,39 @@
+<section class="atlas" aria-label="시도별 점수">
+  <div class="board">
+    <div class="map-top">
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg>전국 분포</h2>
+      <div class="layers" role="group" aria-label="지도 지표">
+        <button>통합</button><button>인력</button><button>감염병</button><button>물자</button>
+      </div>
+    </div>
+    <div class="sea">
+      <svg class="map" viewBox="0 0 592 484" role="group" aria-label="시도 선택 지도">
+        <defs></defs>
+        <g class="land"></g><g class="markers"></g>
+        <g transform="translate(47 37)" class="compass" aria-hidden="true">
+          <text y="-13">N</text><path d="M0 -6L-7 14L0 10L7 14Z"/><path d="M0 -6V10L7 14Z" opacity=".55" fill="#09647e"/>
+        </g>
+      </svg>
+      <div class="tip" role="tooltip" hidden></div>
+    </div>
+    <div class="legend">
+      <span class="layer-name"></span>
+      <div class="ramp"><span class="min"></span><i></i><span class="max"></span></div>
+      <span class="shared"><i></i>복수 관할</span>
+    </div>
+  </div>
+  <aside>
+    <div class="paper selected">
+      <div class="line">
+        <label for="province"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>지역 상세</label>
+        <select id="province" aria-label="시도 선택"></select>
+      </div>
+      <div class="details" aria-live="polite"></div>
+    </div>
+    <div class="paper ranking">
+      <div class="line"><h2>우선 점검 권역</h2><span>통합 점수순</span></div>
+      <div class="leaders"></div>
+    </div>
+  </aside>
+</section>
+<p class="note"></p>

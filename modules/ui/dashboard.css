@@ -1,0 +1,125 @@
+/* Preserve native Streamlit controls, including the keyboard-accessible mobile sidebar. */
+[data-testid="stAppViewContainer"], [data-testid="stApp"] {background:#f4f7fa}
+[data-testid="stMainBlockContainer"] {max-width:1500px;padding:3.5rem clamp(22px,3.3vw,58px) 2rem}
+[data-testid="stApp"] header[data-testid="stHeader"] {background:#f4f7faeb}
+[data-testid="stApp"] :is(p,h1,h2,h3,h4,h5,label) {word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.018em;word-spacing:.06em}
+[data-testid="stMain"] :is(h2,h3,h4) {letter-spacing:-.045em;font-weight:730;line-height:1.3}
+[data-testid="stMain"] h3 {font-size:1.27rem}
+[data-testid="stMain"] h4 {font-size:1.07rem}
+[data-testid="stSidebar"] {background:#0d2034;border:none}
+[data-testid="stSidebarUserContent"] {padding:0 0 32px}
+.tg-brand {display:flex;align-items:center;gap:11px;margin:2px 0 38px;color:white;font-size:24px;line-height:1.2;font-weight:780;letter-spacing:-.04em}
+.tg-brand em,.tg-mobile-brand em {color:#56e2c7;font-style:normal}
+.tg-brand > span {display:block;width:42px;height:46px;flex:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2242%22%20height%3D%2246%22%20viewBox%3D%220%200%2042%2046%22%20aria-hidden%3D%22true%22%3E%20%3Cpath%20fill%3D%22%234fe6c2%22%20d%3D%22M21%201%2040%208v13q-1%2015-19%2024Q3%2036%202%2021V8Z%22/%3E%20%3Cpath%20fill%3D%22%230d2639%22%20d%3D%22M21%206%2035%2011v10q0%2011-14%2019Q7%2032%207%2021V11Z%22/%3E%20%3Cpath%20fill%3D%22%2360efd3%22%20d%3D%22M21%2011%2031%2028H11Zm0%207-4%207h8Z%22%20fill-rule%3D%22evenodd%22/%3E%20%3C/svg%3E") center/contain no-repeat}
+.tg-brand small {display:block;font:600 10px/1.5 ui-monospace,monospace;color:#94b7ca;letter-spacing:.13em;margin-top:3px}
+.tg-nav-label {color:#94b5c9;font-size:12px;font-weight:620}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] {gap:6px;width:100%}
+[data-testid="stSidebar"] [role="radiogroup"] > div {width:100%}
+[data-testid="stSidebar"] [data-testid="stRadio"] label[data-testid="stRadioOption"] {
+  display:flex;align-items:center;width:100%;padding:12px 15px;margin:0;border-radius:10px;color:#c3d6e6;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label[data-testid="stRadioOption"]:hover {background:#ffffff0c}
+[data-testid="stSidebar"] [data-testid="stRadio"] label[data-testid="stRadioOption"]:has(input:checked) {
+  background:#123f49;color:#77f0d4;box-shadow:inset 3px 0 #57e2c6;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label[data-focus-visible=true] {outline:2px solid #8cdeff}
+[data-testid="stSidebar"] [data-testid="stRadio"] label p {font-size:15px;font-weight:600;color:inherit}
+[data-testid="stSidebar"] [data-testid="stRadio"] label > div > div:first-child:not([data-testid]) {display:none}
+[data-testid="stSidebar"] [data-testid="stRadio"] label[data-testid="stRadioOption"]:before {
+  font:21px/1 "Material Symbols Rounded";margin-right:12px;content:"space_dashboard";
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] > div:nth-child(2) label:before {content:"tune"}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] > div:nth-child(3) label:before {content:"checklist"}
+.tg-source {display:flex;align-items:center;gap:10px;margin-top:13px;padding:22px 0 2px;border-top:1px solid #294357;font-size:14px;font-weight:650}
+.tg-source i,.tg-guide i {display:inline-block;width:8px;height:8px;border-radius:50%;background:#55dcc8}
+.tg-source i {box-shadow:0 0 0 4px #38cbae16;margin-left:3px}
+.tg-guide {border-top:1px solid #294357;padding-top:23px;margin-top:20px}
+.tg-guide b {display:block;color:#94b5c9;font-size:12px;margin-bottom:18px}
+.tg-guide div {display:flex;gap:10px;align-items:center;margin:14px 0;color:#ebf4fc;font-size:14px}
+.tg-guide div:nth-of-type(2) i {background:#ffc266}
+.tg-guide div:nth-of-type(3) i {background:#ff818a}
+.tg-guide span {margin-left:auto;color:#bacddc;font-size:12px}
+.tg-aside {font-size:12px;color:#8fabbf;line-height:1.75;margin:24px 0 0}
+.tg-mobile-brand {display:none}
+.tg-header .tg-line {display:flex;gap:13px;align-items:center}
+.tg-header .tg-line h1 {font-size:30px;letter-spacing:-.055em;line-height:1.3;padding:0;font-weight:760;color:#0d2339;margin:0}
+.tg-header .tg-line span {font-size:12px;letter-spacing:-.025em;color:#046e65;font-weight:690;background:#ddf4ef;border:1px solid #cbece5;padding:4px 10px;border-radius:20px}
+.tg-header p {font-size:14px;line-height:1.5;color:#536a80;margin:6px 0 1px}
+[data-testid="stMain"] button[kind="primary"] {background:#07776f;border:1px solid #07776f;color:white}
+[data-testid="stMain"] button[kind="primary"]:hover {background:#055f58}
+[data-testid="stMain"] [data-testid="stDownloadButton"] button {border-radius:10px;padding:9px 16px}
+[data-testid="stMain"] [data-testid="stDownloadButton"] p {font-size:14px;font-weight:630}
+[data-testid="stMain"] [role="tablist"] {gap:clamp(8px,1.7vw,30px)}
+[data-testid="stMain"] [role="tab"] {height:48px;padding:0 4px}
+[data-testid="stMain"] [role="tab"] p {font-size:15px;font-weight:620;color:#536a80}
+[data-testid="stMain"] [role="tab"][aria-selected="true"] p {color:#00776a;font-weight:740}
+[data-testid="stMain"] .react-aria-SelectionIndicator {height:3px}
+[data-testid="stMain"] [role="tabpanel"] {padding-top:19px}
+[data-testid="stMain"] [data-testid="stMetric"],[data-testid="stMain"] [data-testid="stVerticalBlockBorderWrapper"] {
+ background:white;border:1px solid #dfe7ef;border-radius:15px;box-shadow:0 3px 9px #13305206
+}
+[data-testid="stMain"] [data-testid="stMetric"] {position:relative;padding:15px 20px}
+[data-testid="stMain"] [data-testid="stMetricLabel"] p {font-size:13px;font-weight:600;color:#536a80}
+[data-testid="stMain"] [data-testid="stMetricValue"] {font-size:29px;font-weight:710;letter-spacing:-.045em;line-height:1.3;font-variant-numeric:tabular-nums}
+.st-key-tg_kpis [data-testid="stMetricLabel"] > div > span:first-child {width:0;margin:0}
+.st-key-tg_kpis [data-testid="stMetricLabel"] > div {gap:0}
+.st-key-tg_kpis [data-testid="stColumn"] {--fg:#136bb6;--bg:#e7f2ff}
+.st-key-tg_kpis [data-testid="stColumn"]:nth-child(2) {--fg:#cf3853;--bg:#ffebef}
+.st-key-tg_kpis [data-testid="stColumn"]:nth-child(3) {--fg:#af6309;--bg:#fff2d9}
+.st-key-tg_kpis [data-testid="stColumn"]:nth-child(4) {--fg:#078568;--bg:#def7ed}
+.st-key-tg_kpis [data-testid="stMetric"] [data-testid="stMetricIcon"] {position:absolute;right:18px;top:calc(50% - 20px);color:var(--fg);background:var(--bg);font-size:22px;border-radius:12px;width:42px;height:42px;display:grid;place-items:center}
+:is(.st-key-tg_settings,.st-key-tg_queue,.st-key-tg_results,.st-key-tg_real,.st-key-tg_chart) {background:#fff;border-radius:16px;border:1px solid #dfe7ef;padding:20px}
+[data-testid="stMain"] [data-testid="stCaptionContainer"],[data-testid="stMain"] [data-testid="stCaptionContainer"] p {font-size:13px;color:#52697d;line-height:1.65;opacity:1}
+@media (max-width:1024px){
+  [data-testid="stMainBlockContainer"] {padding:3.55rem 19px 2rem}
+  [data-testid="stMain"] [data-testid="stMetric"] {padding:12px 14px}
+  .st-key-tg_kpis [data-testid="stMetric"] [data-testid="stMetricIcon"] {display:none}
+}
+@media (max-width:780px){
+  [data-testid="stMainBlockContainer"] {padding:4.15rem 15px 1.6rem}
+  .tg-mobile-brand {display:block;color:#0a3750;font-weight:760;margin-bottom:5px;font-size:15px}
+  .tg-mobile-brand em {color:#007b72}
+  .tg-header .tg-line h1 {font-size:24px}
+  .tg-header p {font-size:13px}
+  .st-key-tg_heading {position:relative}
+  .st-key-tg_heading [data-testid="stElementContainer"]:has([data-testid="stDownloadButton"]) {position:absolute;right:0;top:0}
+  [data-testid="stMain"] .st-key-tg_heading [data-testid="stDownloadButton"] button {padding:5px 9px;min-height:34px}
+  [data-testid="stMain"] .st-key-tg_heading [data-testid="stDownloadButton"] p {font-size:12px}
+  .tg-mobile-brand {height:32px;line-height:32px}
+  [data-testid="stMain"] [data-testid="stMetricValue"] {font-size:23px}
+  :is(.st-key-tg_kpis,.st-key-tg_review_stats) [data-testid="stHorizontalBlock"] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  :is(.st-key-tg_kpis,.st-key-tg_review_stats) [data-testid="stColumn"] {width:auto;min-width:0}
+  .st-key-tg_kpis [data-testid="stMetric"] [data-testid="stMetricIcon"] {display:grid;right:10px;top:calc(50% - 15px);font-size:17px;width:30px;height:30px;border-radius:8px}
+  [data-testid="stMain"] [role="tablist"] {gap:clamp(9px,3.1vw,17px)}
+  [data-testid="stMain"] [role="tab"] {height:39px;padding:0}
+  [data-testid="stMain"] [role="tab"] p {font-size:13px}
+  [data-testid="stMain"] [role="tabpanel"] {padding-top:13px}
+  :is(.st-key-tg_settings,.st-key-tg_queue,.st-key-tg_results,.st-key-tg_real,.st-key-tg_chart) {padding:14px}
+}
+@media (max-width:355px) {
+  [data-testid="stMain"] [role="tablist"] {gap:7px}
+  [data-testid="stMain"] [role="tab"] p {font-size:12px}
+}
+
+/* Paired plan controls and a readable comparison on narrow screens. */
+.st-key-tg_lab > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width:min(390px,100%)}
+.st-key-tg_settings {padding-top:10px}
+.tg-comparison {display:grid;align-content:space-between;gap:18px;background:linear-gradient(115deg,#10283e,#11374b);
+  color:white;border-radius:16px;padding:22px 24px;font-variant-numeric:tabular-nums;min-height:277px}
+.tg-comparison > div:first-child {display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tg-comparison > div:first-child b {font-size:17px}
+.tg-comparison > div:first-child span {color:#b8d1df;font-size:12px}
+.tg-comparison p {margin:0;font-size:12px;line-height:1.55;color:#bfd7e3}
+.tg-series {display:flex;gap:13px;font-size:14px;color:#dcebf2;align-items:center}
+.tg-series span {width:88px}
+.tg-series div {min-width:52px;text-align:right;color:#b8d1df}
+.tg-series b {font-size:17px;color:#fff}
+.tg-series i {flex:1;height:9px;border-radius:8px;background:#315168;overflow:hidden}
+.tg-series em {display:block;height:100%;border-radius:8px;background:#56e0c4}
+.tg-series:nth-child(2) em {background:#96c2fc}
+@media(max-width:600px){
+  .tg-comparison {padding:18px;min-height:0}
+  .tg-series {gap:8px;font-size:13px}
+  .tg-series span {width:80px}
+  .tg-comparison > div:first-child b {font-size:15px}
+}
