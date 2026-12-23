@@ -14,8 +14,8 @@
     const s = group.policies.sample;
     const context = lag+'일 지연 · 결측 '+rate+'% · '+limit+'분 한도 ─ 위험 '+data.positives+'건 중 '+group.masked+
       '건에 결측이 있습니다. 같은 지연에서 결측이 없을 때는 '+group.complete+'건을 포착했습니다.';
-    const audit = '무작위 점검은 구간마다 상위 8건을 제외한 1,992건에서 두 건을 뽑습니다. 무작위로 뽑은 100건 중 위험은 '+
-      s.random_hits+'건이었습니다. 이 합성 모집단에서 무작위 100건이 모두 위험을 비껴갈 확률은 약 '+
+    const audit = '각 구간의 상위 8건을 먼저 고르고 나머지 1,992건에서 2건씩 무작위로 뽑습니다. 50구간에서 이렇게 뽑은 총 100건 중 위험은 '+
+      s.random_hits+'건이었습니다. 같은 합성 자료에서 구간마다 2건씩 뽑을 때 50구간 모두 무작위 점검에서 위험을 놓칠 확률은 약 '+
       (s.zero_ppm/10000).toFixed(2)+'%입니다. 무작위 표본에서 발견되지 않아도 나머지 행에 위험이 남을 수 있습니다.';
     return {rows,context,audit};
   }
@@ -53,8 +53,15 @@
     const p = data.repeated[key];
     return [labels[key],p.unique,p.missed_occurrences+' / '+data.positives*3,p.missed_three+' / '+data.positives];
   }),false);
+  const channel = {ranking:'순위 산출',audit:'대조'};
+  const dispositions = {usable:'대조 가능',duplicate:'중복 수신',historical:'이전 개정본',
+    malformed:'완료 여부 형식 오류',conflict:'같은 번호에 다른 결과',incomplete:'미완료',stale:'유효 기간 초과'};
+  table('receipts',data.controls.receipts.map((r,i) => [
+    i+1,r.step+1,channel[r.channel],channel[r.origin],r.count,dispositions[data.controls.reasons[i]]
+  ]),false);
   const reasons = {'audit/absent':'대조 기록 없음',shared_origin:'동일 출처의 사본', 'audit/conflict':'같은 번호에 다른 결과',
-                   'capture/overrun':'수집 시간 4초가 한도 3초를 초과'};
+                   'capture/overrun':'수집 시간 4초가 한도 3초를 초과',
+                   'ranking/incomplete':'순위 산출 미완료','audit/stale':'대조 기록 유효 기간 초과'};
   const state = {hold:'보류', recheck:'정상 1회 · 재확인', clear:'정상 2회 연속 · 보류 해제'};
   data.controls.issues.forEach((issues,i) => {
     const li=document.createElement('li');

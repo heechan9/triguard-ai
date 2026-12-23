@@ -60,7 +60,7 @@ def inventory(runs):
         require(set(run['fits']) == {str(i*2000) for i in range(5)}, "Training inventory")
         for j, w in enumerate(run['windows']):
             start = 2000*j
-            require(w['start'] == start and type(w['day']) is int, "Wrong window")
+            require(type(w['start']) is int and w['start'] == start and type(w['day']) is int, "Wrong window")
             checked_ids(w['positives'], start)
             require(set(w['masked']) == set(RATES) and set(w['panels']) == set(LAGS), "Panel inventory")
             low, mid, high = [checked_ids(w['masked'][r], start) for r in RATES]
@@ -68,7 +68,8 @@ def inventory(runs):
             for lag in LAGS:
                 panel = w['panels'][lag]
                 n = sum(day+int(lag) < w['day'] for day in DAYS)*2000
-                require((panel['available'], panel['pending']) == (n, start-n)
+                require(type(panel['available']) is int and type(panel['pending']) is int
+                        and (panel['available'], panel['pending']) == (n, start-n)
                         and set(panel['cases']) == set(RATES), "Future or missing feedback")
                 checked_ids(panel['full'], start, 10)
                 for rate in RATES:
@@ -85,11 +86,15 @@ def inventory(runs):
             ref = w['panels']['7']['cases']['20']
             require(len(w['rounds']) == len(w['round_inputs']) == 3
                     and w['round_inputs'][0] == ref['input'], "Missing repeated view")
+            seen = set()
             for i, view in enumerate(w['rounds']):
                 require(set(view) == {'median','two','rotate'}, "Incorrect repeated policies")
                 for values in view.values():
                     checked_ids(values, start, 10)
                 require(view['rotate'][:8] == view['median'][:8], "Rotation displaced fixed cases")
+                # Three rounds can use at most 30 of 2,000 slots. Fresh IDs always exist.
+                require(seen.isdisjoint(view['rotate'][8:]), "Rotation repeated a reviewed case")
+                seen.update(view['rotate'])
                 if i == 0:
                     require(view['rotate'] == view['median'] and
                             all(view[k] == ref['selected'][k] for k in ('median','two')), "Round one mismatch")
@@ -168,7 +173,7 @@ def web_bytes(result):
     checks = result['checks']
     public = {**summary, 'repeated':{k:{f:v for f,v in row.items() if f != 'ids'}
               for k,row in summary['repeated'].items()},
-              'controls':{k:checks[k] for k in ('reasons','issues','recovery','timing')}}
+              'controls':{k:checks[k] for k in ('receipts','reasons','issues','recovery','timing')}}
     return ('const JointData = '+json.dumps(public, sort_keys=True, separators=(',',':'))+';\n').encode()
 
 

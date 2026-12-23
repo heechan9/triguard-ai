@@ -131,6 +131,25 @@ class JointReplay(unittest.TestCase):
         with self.assertRaises(ValueError):
             js.checked_ids([1],2000)
 
+    def test_rotation_slots_never_repeat_an_earlier_selection(self):
+        for round_index in (1, 2):
+            runs = self.cohorts()
+            rounds = runs[0]['windows'][0]['rounds']
+            rotated = rounds[round_index]['rotate']
+            old = next(i for i in rounds[0]['rotate'] if i not in rotated)
+            rotated[-1] = old
+            self.assertEqual(len(set(rotated)), 10)
+            with self.assertRaisesRegex(ValueError, "Rotation repeated"):
+                js.summarize(runs)
+
+    def test_zero_is_not_a_boolean_or_fractional_count(self):
+        for key in ('start', 'available', 'pending'):
+            runs = self.cohorts()
+            w = runs[0]['windows'][0]
+            (w if key == 'start' else w['panels']['2'])[key] = False
+            with self.assertRaises(ValueError):
+                js.summarize(runs)
+
     def test_early_overrun_cannot_be_offset_by_later_savings(self):
         rows=[dict(key='a',cost=14,base_cost=10,tp=8,base=1),
               dict(key='b',cost=10,base_cost=10,tp=2,base=3)]
@@ -161,7 +180,10 @@ class ReviewControls(unittest.TestCase):
         self.assertEqual(len(example['reasons']),len(example['receipts']))
         self.assertEqual(example['issues'][:4], [['audit/absent'],['shared_origin'],
                                                 ['audit/conflict'],['capture/overrun']])
-        self.assertEqual(example['recovery'], ['hold']*4+['recheck','clear'])
+        self.assertEqual(example['reasons'][3], 'malformed')
+        self.assertEqual(example['reasons'][11:13], ['incomplete','stale'])
+        self.assertEqual(example['issues'][4], ['ranking/incomplete','audit/stale'])
+        self.assertEqual(example['recovery'], ['hold']*5+['recheck','clear'])
         self.assertEqual(example['timing'],'wrong_time')
         self.assertEqual(rc.alert([('other',4)],'delay',3,5),'missing')
         self.assertEqual(rc.alert([('delay',5)],'delay',3,5),'on_time')

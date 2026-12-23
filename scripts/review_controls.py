@@ -100,10 +100,12 @@ def examples():
     events = [row(0, 'ranking'), row(0, 'ranking'), row(0, 'audit', revision=0),
               row(0, 'audit', complete='false'), row(1, 'ranking'), row(1, 'audit', origin='ranking'),
               row(2, 'ranking'), row(2, 'audit'), row(2, 'audit', count=9)]
-    for step in (3, 4, 5):
+    events.extend([row(3, 'ranking'), row(3, 'audit'),
+                   row(4, 'ranking', complete=False), row(4, 'audit', age=3)])
+    for step in (5, 6):
         events.extend([row(step, 'ranking'), row(step, 'audit')])
     reasons, records = ledger(events, 'demo', 1)
-    problems = [checkpoint(records, s, dict(capture=4 if s == 3 else 2, check=5)) for s in range(6)]
+    problems = [checkpoint(records, s, dict(capture=4 if s == 3 else 2, check=5)) for s in range(7)]
     return dict(receipts=events, reasons=reasons, issues=problems,
                 recovery=recover([(i, not x) for i, x in enumerate(problems)]),
                 timing=alert([('delay', 4), ('reserve', 1)], 'reserve', 3, 5))
