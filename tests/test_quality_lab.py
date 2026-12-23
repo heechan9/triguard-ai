@@ -21,9 +21,13 @@ class Ranking(unittest.TestCase):
 
     def test_complete_tie_is_not_evidence(self):
         ids = np.arange(1, 2001)
-        for order, n in ((ids, 0), (ids[::-1], 10)):
-            result = selection(order, np.full(2000, .2), ids > 1990, 10)
-            self.assertEqual((result["low"], result["high"], len(result["hits"])), (0, 10, n))
+        for order in (ids, ids[::-1]):
+            result = selection(order, np.full(2000, .2), order > 1990, 10)
+            self.assertEqual(result["ids"], list(range(1, 11)))
+            self.assertEqual((result["low"], result["high"], result["hits"]), (0, 10, []))
+            # Moving the positives to the first ten IDs is a different cohort.
+            other = selection(order, np.full(2000, .2), order <= 10, 10)
+            self.assertEqual(other["hits"], list(range(1, 11)))
 
     def test_invalid_budget_scores_and_ids(self):
         for k in (0, 4, True, 1.5):
