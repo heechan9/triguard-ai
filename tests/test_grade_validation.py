@@ -102,6 +102,10 @@ class OutcomeChecks(unittest.TestCase):
         self.pred = [["id", "issued_at", "grade"],
                      ["c", "2025-01-01T00:00:00Z", "정상"],
                      ["d", "2025-01-01T00:00:00Z", "주의"]]
+        for rows in [self.train, self.pred]:
+            rows[0].extend(["group_id", "model_sha256"])
+            for row in rows[1:]:
+                row.extend(["group-" + row[0], "a" * 64])
         self.labels = [["id", "observed_at", "confirmed_at", "grade", "source"],
                        ["d", "2025-02-01T00:00:00Z", "2025-03-01T00:00:00Z",
                         "위험", "independently_adjudicated"],
@@ -127,6 +131,20 @@ class OutcomeChecks(unittest.TestCase):
             self.evaluate()
         self.labels = self.labels[:2]
         with self.assertRaises(ValueError):
+            self.evaluate()
+
+    def test_reject_group_reuse_even_when_case_ids_differ(self):
+        self.pred[1][3] = self.train[1][3]
+        with self.assertRaisesRegex(ValueError, "그룹"):
+            self.evaluate()
+
+    def test_reject_mixed_or_malformed_model_identifiers(self):
+        self.pred[1][4] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.evaluate()
+        for row in self.train[1:] + self.pred[1:]:
+            row[4] = "unverified"
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
             self.evaluate()
 
     def test_no_overlap_future_inputs_or_self_labels(self):

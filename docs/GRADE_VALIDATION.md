@@ -40,10 +40,12 @@ python -m unittest discover -s tests -p 'test_grade_validation.py' -v
 
 | 파일 | 열 | 내용 |
 | --- | --- | --- |
-| train.csv | id,available_at,grade | 학습에 실제 사용한 전체 사례와 등급을 알게 된 시각 |
-| predictions.csv | id,issued_at,grade | 결과를 보기 전에 고정한 전체 대상과 예측 |
+| train.csv | id,available_at,grade,group_id,model_sha256 | 학습에 실제 사용한 전체 사례와 등급을 알게 된 시각 |
+| predictions.csv | id,issued_at,grade,group_id,model_sha256 | 결과를 보기 전에 고정한 전체 대상과 예측 |
 | outcomes.csv | id,observed_at,confirmed_at,grade,source | 독립 관측 시각, 확정 시각과 사후 등급 |
 
 사례마다 파일 간 대응되는 익명 ID를 쓴다. 등급은 정상·주의·위험 중 하나, 시각은 초 단위 UTC 형식(예시 2026-01-01T00:00:00Z)이다. source의 independently_adjudicated는 별도의 근거로 판정된 결과에만 적는다. 기존 규칙 등급이나 합성 결과를 옮겨 쓰지 않는다.
+
+group_id는 같은 대상의 반복 관측에 공통으로 부여한 익명 식별자다. 이 검사는 이후 시점의 새로운 대상만 평가하며 학습과 평가 그룹이 겹치면 중단한다. 같은 대상의 다음 시점만 평가하는 설계에는 적용하지 않는다. model_sha256에는 학습과 예측에 사용한 하나의 고정된 모델 파일의 SHA-256을 소문자 64자리로 기록한다. 서로 다른 버전을 섞을 수 없다. 파일 자체는 열지 않으므로 기재한 해시와 실제 모델 간 일치는 별도로 확인해야 한다.
 
 마지막 학습자료 이용 시각 < 예측 발행 < 사건 관측 ≤ 등급 확정을 요구한다. 학습과 평가 ID 중복, 누락·추가된 결과, 빈칸과 중복 ID는 거부한다. 실제 발생한 미학습 등급은 누락으로 집계한다. 입력한 예측 자체가 학습하지 않은 등급을 낸 경우 파일 간 모순으로 중단한다. 자료 출처와 시각의 진위, 같은 사례의 ID 변경, 대상 선정 편향, 지역 간 독립성은 자동으로 확인할 수 없다. 출력은 익명 집계이며 학습을 다시 수행하지 않는다.

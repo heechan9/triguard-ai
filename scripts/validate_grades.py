@@ -84,11 +84,18 @@ def _index(path, columns):
 
 def independent_outcomes(folder):
     """Check a complete, declared future cohort. No fitting and no inferred outcomes."""
-    train = _index(folder / "train.csv", ["id", "available_at", "grade"])
-    forecasts = _index(folder / "predictions.csv", ["id", "issued_at", "grade"])
+    train = _index(folder / "train.csv", ["id", "available_at", "grade", "group_id", "model_sha256"])
+    forecasts = _index(folder / "predictions.csv", ["id", "issued_at", "grade", "group_id", "model_sha256"])
     labels = _index(folder / "outcomes.csv", ["id", "observed_at", "confirmed_at", "grade", "source"])
     if train.keys() & forecasts.keys() or forecasts.keys() != labels.keys():
         raise ValueError("학습 ID 중복 또는 추적 대상 누락·추가가 있습니다.")
+    versions = {r["model_sha256"] for rows in (train, forecasts) for r in rows.values()}
+    if len(versions) != 1 or not re.fullmatch("[0-9a-f]{64}", next(iter(versions))):
+        raise ValueError("학습과 예측에 동일한 모델 SHA-256이 필요합니다.")
+    training_groups = {r["group_id"] for r in train.values()}
+    evaluation_groups = {r["group_id"] for r in forecasts.values()}
+    if training_groups & evaluation_groups:
+        raise ValueError("독립 검증 대상 그룹이 학습 자료에 포함되어 있습니다.")
     last_training = max(_instant(r["available_at"]) for r in train.values())
     for key, forecast in forecasts.items():
         outcome = labels[key]
@@ -108,6 +115,8 @@ def independent_outcomes(folder):
         raise ValueError("학습하지 않은 등급이 예측에 포함되어 있습니다.")
     baseline = np.full_like(truth, np.bincount(fitted).argmax())
     return {"status": "declared_future_cohort", "training": _counts(fitted),
+            "training_groups": len(training_groups), "evaluation_groups": len(evaluation_groups),
+            "declared_model_sha256": next(iter(versions)),
             "metrics": grade_metrics(truth, pred, baseline)}
 
 
