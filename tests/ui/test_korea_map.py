@@ -4,7 +4,7 @@ import unittest
 
 import pandas as pd
 
-from modules.korea_map import BOUNDARIES, FIELDS, boundaries, office_scores, outline
+from modules.korea_map import BOUNDARIES, FIELDS, boundaries, office_scores, outline, globe_textures, project
 from modules.risk_engine import generate_simulation_data
 
 
@@ -27,6 +27,20 @@ class KoreaMap(unittest.TestCase):
             rings += sum(len(poly) for poly in polygons)
         self.assertGreater(rings, 17)
         self.assertEqual(sum(place['path'].count('Z') for place in places), rings)
+
+    def test_local_globe_assets_and_pin_projection(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        images = globe_textures()
+        self.assertEqual(len(images), 2)
+        for uri in images:
+            self.assertTrue(uri.startswith('data:image/webp;base64,UklGR'))
+        for place in boundaries():
+            self.assertEqual(project(*place['center']), place['anchor'])
+        with TemporaryDirectory() as tmp, patch('modules.korea_map.ASSETS', Path(tmp)):
+            self.assertEqual(globe_textures.__wrapped__(), [])
+            self.assertEqual(len(boundaries()), 17)
 
     def test_only_known_offices_and_selected_fields_are_transmitted(self):
         frame = generate_simulation_data()

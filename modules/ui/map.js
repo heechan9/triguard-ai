@@ -30,6 +30,7 @@ export default function render({ parentElement, data }) {
   let median;
   const tip = $('.tip');
 
+  const globe = mountGlobe($, data.textures);
   const wall = $('.wall');
   const display = $('.display');
   const source = simulation ? '가상 자료' : data.uploaded ? '업로드 자료' : '공개 통계';
@@ -246,6 +247,8 @@ export default function render({ parentElement, data }) {
 
   function select(place) {
     selected = place;
+    const readings = place.offices.map(name => fmt(value(name))).join(' / ');
+    globe.locate(place, labels[layer] + ' ' + readings);
     tip.hidden = true;
     board.dataset.place = place.code;
     selector.value = place.code;
@@ -335,5 +338,5 @@ export default function render({ parentElement, data }) {
   selector.onchange = () => select(places.find(place => place.code === selector.value));
   options.forEach((button,i) => {button.onclick = () => changeLayer(i);});
   changeLayer(layer);
-  return () => { clearInterval(timer); if (wall.open) wall.close(); };
+  return () => { globe.destroy(); clearInterval(timer); if (wall.open) wall.close(); };
 }

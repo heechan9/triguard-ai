@@ -3,7 +3,10 @@
     <section class="atlas" aria-label="시도별 점수">
       <div class="board">
         <div class="map-top">
-          <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg>전국 분포</h2>
+          <div class="views" role="group" aria-label="지도 보기">
+            <button class="world-view"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>지구본</button>
+            <button class="region-view" aria-pressed="true">국내 지도</button>
+          </div>
           <div class="layers" role="group" aria-label="지도 지표">
             <button>통합</button><button>인력</button><button>감염병</button><button>물자</button>
           </div>
@@ -16,11 +19,30 @@
           <svg class="map" viewBox="0 0 592 484" role="group" aria-label="시도 선택 지도">
             <defs></defs>
             <g class="grid" aria-hidden="true"></g>
-            <g class="land"></g><g class="markers"></g>
+            <g class="land" id="korea-land"></g><g class="markers"></g>
             <g transform="translate(28 42)" class="compass" aria-hidden="true">
               <text y="-19">N</text><path d="M0 -9L-6 11L0 7L6 11Z"/><path d="M0 -9V7L6 11Z" opacity=".65" fill="#09647e"/>
             </g>
           </svg>
+          <div class="space">
+            <canvas class="globe" tabindex="0" aria-label="지구본 회전. 드래그 또는 방향키로 이동하고 더하기와 빼기로 확대와 축소, Home으로 초기화합니다."></canvas>
+            <div class="textures" role="group" aria-label="지구본 배경">
+              <button aria-pressed="true">위성</button><button aria-pressed="false">관제</button>
+            </div>
+            <button class="locator" title="선택 지역을 국내 지도에서 보기">
+              <i></i><span class="callout"><b></b><span></span></span>
+            </button>
+            <button class="inset" aria-label="국내 지도 펼치기">
+              <svg viewBox="111 4 376 480" aria-hidden="true"><use href="#korea-land"/></svg>
+              <span>국내 지도 ↗</span>
+            </button>
+            <div class="camera" role="group" aria-label="지구본 조작">
+              <button aria-label="지구본 확대" title="확대">+</button>
+              <button aria-label="지구본 축소" title="축소">−</button>
+              <button aria-label="지구본 초기 위치" title="한반도 중심으로 돌아가기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 2 8"/></svg></button>
+            </div>
+            <span class="credit">NASA Blue Marble · 합성 영상</span>
+          </div>
           <div class="tip" role="tooltip" hidden></div>
         </div>
         <div class="legend">

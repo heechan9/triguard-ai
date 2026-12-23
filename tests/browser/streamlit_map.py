@@ -62,6 +62,9 @@ class LocalMap(unittest.TestCase):
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(self.url, wait_until='domcontentloaded')
         expect(page.locator('.area')).to_have_count(17, timeout=90000)
+        expect(page.locator('.globe')).to_be_visible(timeout=15000)
+        expect(page.locator('.locator')).to_be_visible()
+        page.locator('.region-view').click()
         expect(page.locator('.shape').first).to_be_visible()
         self.addCleanup(self.assertEqual, errors, [])
         self.addCleanup(self.assertEqual, blocked, [])
@@ -98,6 +101,54 @@ class LocalMap(unittest.TestCase):
         expect(page.get_by_text('이번에 확인할 권역')).to_be_visible()
         page.get_by_role('tab', name='지도').click()
         expect(page.locator('.area')).to_have_count(17)
+
+    def test_globe_shading_controls_and_region_selection(self):
+        page = self.load(1440)
+        page.locator('.world-view').click()
+        page.locator('.expand').click()
+        canvas = page.locator('.globe')
+        pin = page.locator('.locator')
+        expect(pin).to_contain_text('45.29')
+        expect(page.locator('.inset')).to_be_visible()
+        # Compare pixels from the two display modes without depending on a screenshot file.
+        sample = """c=>Array.from(c.getContext('2d').getImageData(
+                      Math.floor(c.width*.68), Math.floor(c.height*.7),1,1).data)"""
+        def next_frame():
+            # The projection and marker update together on the next animation frame.
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))")
+
+        next_frame()
+        before = canvas.evaluate(sample)
+        self.assertGreater(before[2], before[0])
+        page.locator('.textures button').last.click()
+        expect(page.locator('.textures button').last).to_have_attribute('aria-pressed', 'true')
+        next_frame()
+        after = canvas.evaluate(sample)
+        self.assertNotEqual(before, after)
+        home = pin.bounding_box()['x']
+        canvas.press('ArrowRight')
+        next_frame()
+        expect(pin).to_be_visible()
+        self.assertLess(pin.bounding_box()['x'], home)
+        page.locator('.camera button').last.click()
+        next_frame()
+        expect(pin).to_be_visible()
+        self.assertAlmostEqual(pin.bounding_box()['x'], home, delta=1)
+        page.locator('.camera button').first.click()
+        next_frame()
+        expect(pin).to_be_visible()
+        self.assertLess(pin.bounding_box()['x'], home)
+        page.locator('.leader[data-office="경기북부"]').click()
+        expect(pin).to_contain_text('38.41 / 38.73')
+        pin.click()
+        expect(page.locator('.marker.active')).to_have_attribute('data-label', '경기')
+        page.locator('.marker[data-label="서울"] text').click()
+        page.locator('.world-view').click()
+        expect(pin).to_contain_text('38.60')
+        expect(page.locator('.textures button').last).to_have_attribute('aria-pressed', 'true')
+        page.locator('.inset').click()
+        expect(page.locator('.details strong')).to_have_text('38.60')
+        expect(canvas).not_to_be_visible()
 
     def test_situation_board_uses_visible_offices_and_restores_focus(self):
         page = self.load(1440)
@@ -139,6 +190,9 @@ class LocalMap(unittest.TestCase):
 
     def test_touch_narrow_layout_and_combined_office(self):
         page = self.load(390, touch=True)
+        page.locator('.world-view').tap()
+        page.locator('.textures button').last.tap()
+        page.locator('.inset').tap()
         page.locator('.marker[data-label="부산"] text').tap()
         expect(page.locator('.details')).to_contain_text('부산울산')
         page.locator('.marker[data-label="울산"] text').tap()

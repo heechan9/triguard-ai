@@ -15,6 +15,18 @@ python -m streamlit run app.py --server.address 127.0.0.1 --browser.gatherUsageS
 
 다음에는 환경을 활성화하고 마지막 줄만 실행한다. 터미널에 표시된 로컬 주소에서 확인하고 Ctrl+C로 종료한다. 온라인 앱에 업로드하면 해당 서버에서 처리하므로 개인 식별 정보는 제외한다. 공유할 때는 내려받은 CSV와 JSON에도 대상ID가 있는지 확인한다.
 
+## 지구본과 국내 지도
+
+기본 화면은 동아시아와 서태평양을 바라보는 지구본이다. **위성**은 지표면과 구름을 합성하고, **관제**는 청록색 경위선과 지형을 강조한다. 배경, 구름, 조명은 고정된 시각 자료로 현재 날씨나 실제 일조를 나타내지 않는다. 분석 대상은 두 보기 모두 국내 지방청이다.
+
+- 마우스나 손가락으로 돌리고 +와 − 버튼으로 크기를 바꾼다. 원형 화살표를 누르면 처음 위치로 돌아간다. 키보드는 지구본에 초점을 둔 상태에서 방향키, +, −, Home을 사용한다.
+- 순위·막대·시도 목록으로 선택을 바꾼다. 지구본 표시 위치는 국내 지명과 같은 시도 내부 대표점이다. 실제 시설이나 사건 좌표의 의미는 없다. 사선 지역의 두 점수는 상세 패널의 지방청 순서로 표시된다.
+- 선택 표시나 작은 지도를 누르면 **국내 지도**가 열린다. **지구본**으로 돌아갈 때도 선택 지역과 지표가 유지된다. 지구본 배경이 누락되거나 지원되지 않으면 국내 지도로 시작한다.
+
+### 배경 자료
+
+NASA Goddard Space Flight Center, [Blue Marble](https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/). Reto Stöckli 제작, Robert Simmon 보정. [지표면](https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57730/land_ocean_ice_2048.jpg)과 [구름](https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_2048.jpg)의 2048 × 1024 JPEG를 [출처·체크섬 기록](https://github.com/Depal-Jakub/orbital-bloom/blob/main/ASSET_INVENTORY.md)에 기재된 사본과 대조하고 WebP로 변환해 포함했다. 지구본은 두 파일을 앱에서 직접 받아 브라우저에서 그리며 외부 지도 서버에 접속하지 않는다.
+
 ## 상황판 보기
 
 지도 오른쪽 위 **상황판 보기**를 누른다. 좁은 화면에서는 같은 위치에 네 모서리를 펼치는 아이콘이 있다. **닫기** 또는 Esc로 돌아가면 선택한 지역과 지표가 유지된다.

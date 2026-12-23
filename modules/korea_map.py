@@ -1,4 +1,5 @@
 """Local boundary data and office scores for the Streamlit regional map."""
+from base64 import b64encode
 from functools import lru_cache
 import json
 import math
@@ -65,7 +66,7 @@ def boundaries():
         if code in places:
             raise ValueError("Duplicate province")
         places[code] = dict(code=code, label=short, name=feature["properties"]["name"],
-                            offices=offices, anchor=project(lon, lat), row=row,
+                            offices=offices, center=[lon, lat], anchor=project(lon, lat), row=row,
                             path=outline(feature["geometry"]))
     if places.keys() != PROVINCES.keys():
         raise ValueError("Incomplete boundaries")
@@ -89,6 +90,16 @@ def office_scores(frame):
     return dict(sorted(selected.items()))
 
 
+@lru_cache(maxsize=1)
+def globe_textures():
+    """Bundle fixed map assets only. Missing textures leave the regional SVG usable."""
+    try:
+        return ["data:image/webp;base64," + b64encode((ASSETS / name).read_bytes()).decode("ascii")
+                for name in ("earth.webp", "clouds.webp")]
+    except OSError:
+        return []
+
+
 def render_map(frame, *, simulation=False, uploaded=False):
     import streamlit as st
     from modules.risk_engine import GRADE_CAUTION, GRADE_DANGER
@@ -109,9 +120,11 @@ def render_map(frame, *, simulation=False, uploaded=False):
     if len(scores) < len(frame):
         st.warning(f"시도와 연결할 수 없는 {len(frame)-len(scores)}개 권역은 분석표에서만 확인할 수 있습니다.")
     assets = {ext: (ASSETS / f"map.{ext}").read_text(encoding="utf-8") for ext in ("html", "css", "js")}
+    assets["js"] += "\n" + (ASSETS / "globe.js").read_text(encoding="utf-8")
+    assets["css"] += "\n" + (ASSETS / "globe.css").read_text(encoding="utf-8")
     component = st.components.v2.component("triguard.regions", **assets)
     component(key="simulation_map" if simulation else "public_map",
-              data=dict(places=places, scores=scores, simulation=simulation, uploaded=uploaded,
+              data=dict(places=places, textures=globe_textures(), scores=scores, simulation=simulation, uploaded=uploaded,
                         thresholds=[GRADE_CAUTION, GRADE_DANGER],
                         meridians=[[lon, project(lon, 36)[0]] for lon in range(124, 132)],
                         parallels=[[lat, project(128, lat)[1]] for lat in range(33, 39)]))
