@@ -9,7 +9,7 @@ import streamlit as st
 import pandas as pd
 
 from modules.dashboard import configure, heading, sidebar_guide, source_note
-from modules.korea_map import render_map
+from modules.korea_map import render_map, source_periods
 from modules.review_panel import regional_panel, review_panel
 from modules.preprocess import (
     load_csv,
@@ -137,7 +137,9 @@ with st.sidebar:
             st.info("data/ 폴더에 CSV가 없습니다. 직접 업로드하세요.")
             use_auto = False
 
-        source_note(auto_count if use_auto else 0)
+        source_box = st.empty()
+        with source_box:
+            source_note(auto_count if use_auto else 0, [])
         if not use_auto or auto_count == 0:
             st.caption("병역판정검사 파일이 필요합니다. 파일당 최대 10 MiB입니다.")
             st.subheader("병무청")
@@ -209,13 +211,14 @@ if mode == "시뮬레이션 모드":
 # ─────────────────────────────────────────────
 
 @st.cache_data(show_spinner=False)
-def _cached_load_csv(path: str) -> pd.DataFrame:
+def _cached_load_csv(path: str, modified_ns: int) -> pd.DataFrame:
     return load_csv(path)
 
 
 def _load_raw(key, uploaded_file):
     if use_auto and auto_files_found.get(key):
-        return _cached_load_csv(auto_files_found[key])
+        path = auto_files_found[key]
+        return _cached_load_csv(path, os.stat(path).st_mtime_ns)
     if uploaded_file is not None:
         # Apply the bounded reader before allocating a second copy. Never cache user files.
         try:
@@ -329,10 +332,10 @@ if raw is not None:
         st.error(f"전략물자 로드 오류: {e}")
 
 population_df = None
-raw = _load_raw("population", f_population)
-if raw is not None:
+population_raw = _load_raw("population", f_population)
+if population_raw is not None:
     try:
-        population_df = parse_population(raw)
+        population_df = parse_population(population_raw)
     except Exception as e:
         st.error(f"인구 데이터 로드 오류: {e}")
 
@@ -343,6 +346,10 @@ if raw is not None:
 if exam_df is None:
     st.warning("병역판정검사 데이터가 없어 인력 Risk 계산이 불가합니다. 시뮬레이션 모드를 사용하세요.")
     st.stop()
+
+periods = source_periods(exam_df, population_raw if population_df is not None and not population_df.empty else None)
+with source_box:
+    source_note(auto_count if use_auto else 0, periods)
 
 with st.spinner("인력 Risk 계산 중..."):
     try:
@@ -392,7 +399,7 @@ render_kpi_cards(result_df)
 tab1, tab2, tab3, tab4, review_tab = st.tabs(["지도", "분석 결과", "상세 정보", "맞춤 대응 가이드", "점검 명단"])
 
 with tab1:
-    render_map(result_df, uploaded=not use_auto)
+    render_map(result_df, exam=exam_df, periods=periods, public_files=auto_count if use_auto else 0)
 
 with tab2:
     top3 = result_df.sort_values(["통합Risk", "지방청"], ascending=[False, True]).head(3)[

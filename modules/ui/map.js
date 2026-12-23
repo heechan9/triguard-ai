@@ -14,7 +14,7 @@ export default function render({ parentElement, data }) {
     return el;
   };
   const labels = ['통합', '인력', '감염병', '물자'];
-  const series = ['#60aaff', '#42e3d4', '#b5a2ff'];
+  const series = ['#78a9de', '#57c9b3', '#ad9be3'];
   const rank = Object.keys(scores).sort().sort((a, b) => scores[b].values[0] - scores[a].values[0]);
   const match = office => places.find(p => p.offices.includes(office));
   const board = $('.board');
@@ -30,10 +30,9 @@ export default function render({ parentElement, data }) {
   let median;
   const tip = $('.tip');
 
-  const globe = mountGlobe($, data.textures);
   const wall = $('.wall');
   const display = $('.display');
-  const source = simulation ? '가상 자료' : data.uploaded ? '업로드 자료' : '공개 통계';
+  const source = simulation ? '가상 자료' : data.publicFiles ? '공개 통계' : '업로드 자료';
 
   // The dialog moves the actual map, retaining the selected indicator and province.
   // Keep a placeholder while the map is in the top layer so Streamlit doesn't scroll.
@@ -45,7 +44,15 @@ export default function render({ parentElement, data }) {
   const time = $('time');
   const tick = () => { time.textContent = clock.format(new Date()); };
   let timer;
-  $('.source').textContent = source + ' · 비실시간';
+  $('.source').textContent = data.publicFiles ? '공개 자료 ' + data.publicFiles + '개 파일 · 수동 갱신' : source;
+  $('.fixed').textContent = source + ' 기반 · 실시간 연동 없음';
+  const periods = $('.periods');
+  periods.replaceChildren();
+  if (data.periods.length) periods.append(make('span','','자료 기준'));
+  data.periods.forEach(([name,date], i) => {
+    if (i) periods.append(make('i'));
+    periods.append(make('b','',name+' '+date));
+  });
   expand.onclick = () => {
     tip.hidden = true;
     dock.style.minHeight = dock.offsetHeight + 'px';
@@ -66,29 +73,25 @@ export default function render({ parentElement, data }) {
 
   // One entry per office, including both offices where a province is shared.
   const counts = $('.counts');
+  const [caution, danger] = data.thresholds;
+  const countsInfo = [
+    ['전체', simulation ? '가상 지방청' : '분석 대상 지방청', 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
+    ['위험', danger+'점 이상', 'M10 4a2.3 2.3 0 0 1 4 0l8 14a2 2 0 0 1-2 3H4a2 2 0 0 1-2-3Z M12 9v4m0 4v.2'],
+    ['주의', caution+'점 이상 '+danger+'점 미만', 'M12 7.5v5.4m0 3.4v.2'],
+    ['정상', caution+'점 미만', 'M7.5 12l3.1 3.2 6-6.4']
+  ];
   counts.replaceChildren();
-  for (const label of ['전체', '위험', '주의', '정상']) {
+  for (const [label,caption,path] of countsInfo) {
     const n = label === '전체' ? rank.length : rank.filter(k => scores[k].grade === label).length;
     const card = make('div','count');
     card.dataset.grade = label;
-    const ratio = make('i');
-    ratio.style.setProperty('--part', (n / rank.length * 100) + '%');
-    card.append(make('span','', label === '전체' ? '표시 권역' : label),make('b','', n),ratio);
+    const icon = svg('svg',{viewBox:'0 0 24 24','aria-hidden':true});
+    if (label === '주의' || label === '정상') icon.append(svg('circle',{cx:12,cy:12,r:9.5}));
+    icon.append(svg('path',{d:path}));
+    const text = make('div','k-text');
+    text.append(make('span','',label === '전체' ? '전체 권역' : label+' 지역'), make('small','',caption));
+    card.append(icon,text,make('b','',n));
     counts.append(card);
-  }
-
-  // Grid coordinates use exactly the same projection as the province boundaries.
-  const grid = $('.grid');
-  grid.replaceChildren();
-  for (const [degree,x] of data.meridians) {
-    const label = svg('text', {x, y:15, 'text-anchor':'middle'});
-    label.textContent = degree + '°E';
-    grid.append(svg('path',{d:'M'+x+' 19V484'}), label);
-  }
-  for (const [degree,y] of data.parallels) {
-    const label = svg('text', {x:588, y, dy:'.34em', 'text-anchor':'end'});
-    label.textContent = degree + '°N';
-    grid.append(svg('path',{d:'M0 '+y+'H558'}), label);
   }
 
   function hover(event, place) {
@@ -129,70 +132,13 @@ export default function render({ parentElement, data }) {
     $('.markers').append(marker);
   }
 
-  // Only the combined score has grade thresholds. Other layers use a single hue.
-  function gauge(score) {
-    const dial = svg('svg',{viewBox:'0 0 240 130', class:'gauge', 'aria-hidden':true});
-    const point = (n,r) => {
-      const radians = Math.PI * (1 - n / 100);
-      return [120 + r * Math.cos(radians),119 - r * Math.sin(radians)];
-    };
-    const arc = (start,end,color) => {
-      if (end <= start) return;
-      dial.append(svg('path',{d:'M'+point(start,100)+' A100 100 0 0 1 '+point(end,100),
-        stroke:color, 'stroke-width':9, fill:'none'}));
-    };
-    if (layer === 0) {
-      const [low,high] = data.thresholds;
-      arc(0,low-.5,'var(--ok)');
-      arc(low+.5,high-.5,'var(--watch)');
-      arc(high+.5,100,'var(--danger)');
-      for (const n of [low,high]) {
-        const [x,y] = point(n,78);
-        const label = svg('text',{x,y,'text-anchor':'middle',dy:'.35em'});
-        label.textContent = n;
-        dial.append(label);
-      }
-    } else {
-      arc(0,100,'#22384b');
-      arc(0,score,series[layer-1]);
-    }
-    for (let n=0;n<=100;n+=2) {
-      dial.append(svg('path',{d:'M'+point(n,108)+' L'+point(n,n%10 === 0 ? 117 : 111),
-        stroke:n%10 === 0 ? '#90afc3' : '#3d5a73', 'stroke-width':1.4}));
-    }
-    const [cx,cy] = point(score,100);
-    dial.append(svg('circle',{cx,cy,r:7,fill:'#05101d',stroke:'#fff','stroke-width':3}));
-    return dial;
-  }
-
   function selectOffice(name) {
-    select(match(name));
-    // The list sits below the selected office on small screens.
+    select(match(name), name);
+    // Keep the updated detail visible when the panels stack on mobile.
     const detail = $('.selected');
-    if (detail.getBoundingClientRect().bottom < window.innerHeight * .5) {
+    const bounds = detail.getBoundingClientRect();
+    if (bounds.bottom > window.innerHeight || bounds.top < 0) {
       detail.scrollIntoView({block:'center'});
-    }
-  }
-
-  function distribution() {
-    const sorted = [...rank].sort().sort((a,b) => value(a)-value(b));
-    const mid = Math.floor(sorted.length/2);
-    median = (value(sorted[mid]) + value(sorted[Math.floor((sorted.length-1)/2)])) / 2;
-    $('.distribution .line span').textContent = labels[layer] + ' 점수 · 0–100';
-    $('.median').textContent = '중앙값 ' + fmt(median);
-    const plot = $('.plot');
-    plot.replaceChildren();
-    plot.style.setProperty('--median', median + '%');
-    for (const name of sorted) {
-      const btn = make('button','column');
-      btn.dataset.office = name;
-      btn.title = name + ' · ' + labels[layer] + ' ' + fmt(value(name));
-      btn.setAttribute('aria-label', btn.title);
-      const bar = make('i');
-      bar.style.height = value(name) + '%';
-      btn.append(bar);
-      btn.onclick = () => selectOffice(name);
-      plot.append(btn);
     }
   }
 
@@ -205,20 +151,19 @@ export default function render({ parentElement, data }) {
       return article;
     }
     const {grade, values} = scores[office];
-    const badge = make('span','badge','통합 ' + grade);
+    const badge = make('span','badge',layer === 0 ? grade : '통합 ' + grade);
     badge.dataset.grade = grade;
     officeLine.append(badge);
     const reading = make('div','reading');
-    reading.append(gauge(values[layer]), make('strong','',fmt(values[layer])),
+    reading.append(make('strong','',fmt(values[layer])),
       make('span','unit','/ 100'), make('span','metric',labels[layer] + ' 점수'));
     article.append(reading);
-    // Compare with the same displayed office median as in the distribution legend.
+    // Compare the displayed scores and median, rounded to the same precision.
     const gap = Number(fmt(values[layer])) - Number(fmt(median));
-    const delta = make('div','delta','권역 중앙값 대비');
+    const delta = make('div','delta','권역 중앙값 ' + fmt(median) + '점 대비');
     delta.append(make('b','', (gap > 0 ? '+' : '') + fmt(gap) + '점'));
     article.append(delta);
     if (layer === 0) {
-      const [caution, danger] = data.thresholds;
       const bands = make('div','bands');
       bands.setAttribute('aria-label','통합 점수 ' + caution + '점부터 주의, ' + danger + '점부터 위험');
       bands.style.setProperty('--c', caution + '%');
@@ -245,10 +190,88 @@ export default function render({ parentElement, data }) {
     return article;
   }
 
-  function select(place) {
+  // This chart never estimates earlier integrated scores from the current inputs.
+  // A gap in the source years or rounds breaks the line.
+  function trend(place, preferred) {
+    const offices = present(place);
+    const section = $('.history');
+    section.hidden = simulation || !offices.length;
+    if (section.hidden) return;
+    const office = offices.includes(preferred) ? preferred : offices[0];
+    board.dataset.office = office;
+    const picker = $('.hist-office');
+    picker.hidden = offices.length < 2;
+    picker.replaceChildren(...offices.map(o => new Option(o, o)));
+    picker.value = office;
+    picker.onchange = () => trend(place, picker.value);
+    const chartBox = $('.timeseries');
+    const prior = data.prior[office];
+    const points = prior ? [...prior, [null, scores[office].values[0]]] : data.counts[office];
+    const title = prior || !points ? '통합 점수 추이' : '병역판정 인원 추이';
+    $('.hist-head h2 span').textContent = title;
+    $('.hist-unit').textContent = prior ? '이전 CSV · 점' : points ? '처분인원 · 명' : '';
+    chartBox.replaceChildren();
+    if (!points) {
+      chartBox.textContent = '지도 아래에서 이전 통합 점수 CSV를 연결하면 추이를 볼 수 있습니다.';
+      return;
+    }
+    const count = new Intl.NumberFormat('ko-KR');
+    const displayValue = v => prior ? fmt(v) + '점' : count.format(v) + '명';
+    const label = t => t === null ? '이번' : String(t) + (prior ? '회' : '');
+    const wideLabels = prior && points.some(([t]) => t > 9999);
+    const description = points.map(([t, v]) => label(t) + ' ' + displayValue(v)).join(', ');
+    const values = points.map(p => p[1]);
+    const min = Math.min(...values), max = Math.max(...values);
+    const step = prior ? 5 : Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, max - min))) - 1));
+    const low = Math.max(0, Math.floor(min / step - 0.5) * step);
+    const high = Math.min(prior ? 100 : Infinity, Math.ceil(max / step + 0.5) * step);
+    const ticks = [high, Math.round((high + low) / 2), low];
+    const left = Math.max(32, count.format(high).length * 7 + 12);
+    const x = i => left + (310 - left) * i / (values.length - 1);
+    const y = v => 10 + (high - v) * 76 / (high - low);
+    const chart = svg('svg', {viewBox:'0 0 336 115', role:'img', 'aria-label':office+' '+title+' · '+description});
+    const addText = (x,y,t,align='middle',className='axis') => {
+      const text = svg('text', {x,y,'text-anchor':align,class:className});
+      text.textContent = t;
+      chart.append(text);
+    };
+    const defs = svg('defs', {});
+    const shade = svg('linearGradient', {id:'hist-shade',x1:'0%',y1:'0%',x2:'0%',y2:'100%'});
+    for (const [offset,opacity] of [['0%','.27'],['100%','.015']]) {
+      shade.append(svg('stop', {offset,'stop-color':'#53d6bb','stop-opacity':opacity}));
+    }
+    defs.append(shade);
+    chart.append(defs);
+    for (const v of new Set(ticks)) {
+      addText(left-10,y(v)+4,count.format(v),'end');
+      chart.append(svg('path', {d:'M'+left+' '+y(v)+'H319',class:'guide'}));
+    }
+    let start = 0;
+    for (let i = 1; i <= points.length; i++) {
+      if (i < points.length && (points[i][0] === null || points[i][0] === points[i-1][0]+1)) continue;
+      const line = values.slice(start,i).map((v,j) => x(start+j)+','+y(v)).join(' ');
+      if (i-start > 1) {
+        chart.append(svg('polygon', {points:line+' '+x(i-1)+',86 '+x(start)+',86',fill:'url(#hist-shade)'}));
+        chart.append(svg('polyline', {points:line,fill:'none',stroke:'#67d9bf','stroke-width':2.1,'stroke-linejoin':'round'}));
+      }
+      start = i;
+    }
+    points.forEach(([t,v], i) => {
+      const last = i === points.length-1;
+      const point = svg('circle',{cx:x(i),cy:y(v),r:last?4.7:3.6,fill:last?'#72e3c5':'#12202f',
+        stroke:last?'#e3fff6':'#64cdb9','stroke-width':1.8});
+      const hint = svg('title',{});
+      hint.textContent = label(t)+' · '+displayValue(v);
+      point.append(hint);
+      chart.append(point);
+      if (!wideLabels || i % 2 === 0 || last) addText(x(i),108,label(t),'middle',last?'axis now':'axis');
+    });
+    chartBox.append(chart);
+  }
+
+  function select(place, preferred) {
     selected = place;
-    const readings = place.offices.map(name => fmt(value(name))).join(' / ');
-    globe.locate(place, labels[layer] + ' ' + readings);
+    trend(place, preferred);
     tip.hidden = true;
     board.dataset.place = place.code;
     selector.value = place.code;
@@ -266,8 +289,7 @@ export default function render({ parentElement, data }) {
     if (related.length > 1) {
       panel.append(make('small','',related.map(p => p.label).join('·') + ' 전체에 같은 지방청 점수를 표시합니다.'));
     }
-    if (place.offices.length > 1) panel.append(make('small','','두 지방청의 점수를 따로 표시합니다.'));
-    for (const row of parentElement.querySelectorAll('.leader, .column')) {
+    for (const row of parentElement.querySelectorAll('.leader')) {
       row.setAttribute('aria-pressed', String(place.offices.includes(row.dataset.office)));
     }
   }
@@ -281,10 +303,10 @@ export default function render({ parentElement, data }) {
     const color = score => {
       if (score === undefined) return '#455565';
       const t = hi === lo ? 0.5 : (score-lo)/(hi-lo);
-      const from = [31, 61, 119], to = [41, 234, 206];
+      const from = [54, 86, 130], to = [87, 210, 178];
       return 'rgb(' + from.map((v,i) => Math.round(v+(to[i]-v)*t)).join(',') + ')';
     };
-    const defs = $('defs');
+    const defs = $('.map defs');
     defs.replaceChildren();
     for (const place of places) {
       const {area,shape} = regions.get(place.code);
@@ -307,12 +329,14 @@ export default function render({ parentElement, data }) {
     $('.max').textContent = hi === lo ? '동일' : fmt(hi);
     $('.ramp i').style.background = 'linear-gradient(90deg,' + color(lo) + ',' + color(hi) + ')';
     const noData = places.some(p => present(p).length !== p.offices.length);
-    $('.note').textContent = source +
-      ' · 색은 선택 지표의 최솟값과 최댓값을 기준으로 표시합니다. 사선은 두 지방청의 점수입니다.' +
+    $('.note').textContent = '지도 안내' +
+      ' · 지도 색은 선택한 지표의 최솟값과 최댓값을 기준으로 합니다. 사선은 두 지방청이 나눠 관할하는 지역입니다.' +
       (noData ? ' 회색은 자료 없음입니다.' : '') +
       (index === 3 && !simulation ? ' 물자 점수는 전국 공통입니다.' : '') + ' 경계 기준 2018년.';
-    distribution();
-    select(selected);
+    values.sort((a,b) => a-b);
+    const mid = Math.floor(values.length/2);
+    median = (values[mid] + values[Math.floor((values.length-1)/2)]) / 2;
+    select(selected, board.dataset.office);
   }
 
   selector.replaceChildren();
@@ -320,17 +344,20 @@ export default function render({ parentElement, data }) {
   $('.markers').replaceChildren();
   $('.leaders').replaceChildren();
   [...places].sort((a,b) => a.label.localeCompare(b.label,'ko')).forEach(buildPlace);
+  let placeRank = 0;
   for (const [i,name] of rank.entries()) {
+    if (!i || scores[name].values[0] !== scores[rank[i-1]].values[0]) placeRank = i+1;
     const btn = make('button','leader');
     btn.dataset.office = name;
+    btn.classList.toggle('secondary', placeRank > 3);
     const {grade,values} = scores[name];
     btn.dataset.grade = grade;
-    btn.setAttribute('aria-label', (i+1) + '위 ' + name + ' ' + fmt(values[0]) + ' ' + grade);
+    btn.setAttribute('aria-label', placeRank + '위 ' + name + ' ' + fmt(values[0]) + ' ' + grade);
     const track = make('span','track');
     const fill = make('em');
     fill.style.width = values[0] + '%';
     track.append(fill);
-    btn.append(make('i','',String(i+1).padStart(2,'0')), make('span','',name), track,
+    btn.append(make('i','',String(placeRank).padStart(2,'0')), make('span','',name), track,
       make('b','',fmt(values[0])), make('span','status',grade));
     btn.onclick = () => selectOffice(name);
     $('.leaders').append(btn);
@@ -338,5 +365,5 @@ export default function render({ parentElement, data }) {
   selector.onchange = () => select(places.find(place => place.code === selector.value));
   options.forEach((button,i) => {button.onclick = () => changeLayer(i);});
   changeLayer(layer);
-  return () => { globe.destroy(); clearInterval(timer); if (wall.open) wall.close(); };
+  return () => { clearInterval(timer); if (wall.open) wall.close(); };
 }

@@ -3,46 +3,20 @@
     <section class="atlas" aria-label="시도별 점수">
       <div class="board">
         <div class="map-top">
-          <div class="views" role="group" aria-label="지도 보기">
-            <button class="world-view"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>지구본</button>
-            <button class="region-view" aria-pressed="true">국내 지도</button>
-          </div>
+          <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg>전국 분포</h2>
           <div class="layers" role="group" aria-label="지도 지표">
             <button>통합</button><button>인력</button><button>감염병</button><button>물자</button>
           </div>
-          <button class="expand" aria-label="상황판 보기" aria-haspopup="dialog" title="상황판 보기">
+          <button class="expand" aria-label="전체화면" aria-haspopup="dialog" title="전체화면">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
-            <span>상황판 보기</span>
+            <span>전체화면</span>
           </button>
         </div>
         <div class="sea">
           <svg class="map" viewBox="0 0 592 484" role="group" aria-label="시도 선택 지도">
             <defs></defs>
-            <g class="grid" aria-hidden="true"></g>
-            <g class="land" id="korea-land"></g><g class="markers"></g>
-            <g transform="translate(28 42)" class="compass" aria-hidden="true">
-              <text y="-19">N</text><path d="M0 -9L-6 11L0 7L6 11Z"/><path d="M0 -9V7L6 11Z" opacity=".65" fill="#09647e"/>
-            </g>
+            <g class="land"></g><g class="markers"></g>
           </svg>
-          <div class="space">
-            <canvas class="globe" tabindex="0" aria-label="지구본 회전. 드래그 또는 방향키로 이동하고 더하기와 빼기로 확대와 축소, Home으로 초기화합니다."></canvas>
-            <div class="textures" role="group" aria-label="지구본 배경">
-              <button aria-pressed="true">위성</button><button aria-pressed="false">관제</button>
-            </div>
-            <button class="locator" title="선택 지역을 국내 지도에서 보기">
-              <i></i><span class="callout"><b></b><span></span></span>
-            </button>
-            <button class="inset" aria-label="국내 지도 펼치기">
-              <svg viewBox="111 4 376 480" aria-hidden="true"><use href="#korea-land"/></svg>
-              <span>국내 지도 ↗</span>
-            </button>
-            <div class="camera" role="group" aria-label="지구본 조작">
-              <button aria-label="지구본 확대" title="확대">+</button>
-              <button aria-label="지구본 축소" title="축소">−</button>
-              <button aria-label="지구본 초기 위치" title="한반도 중심으로 돌아가기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 2 8"/></svg></button>
-            </div>
-            <span class="credit">NASA Blue Marble · 합성 영상</span>
-          </div>
           <div class="tip" role="tooltip" hidden></div>
         </div>
         <div class="legend">
@@ -57,6 +31,14 @@
           <select id="province" aria-label="시도 선택"></select>
         </div>
         <div class="details" aria-live="polite"></div>
+        <div class="history" aria-live="polite">
+          <div class="hist-head">
+            <h2><svg viewBox="0 0 24 24"><path d="m2 16 6-6 5 4 8-9m-6 0h6v6"/></svg><span></span></h2>
+            <select class="hist-office" aria-label="추이를 볼 지방청"></select>
+            <span class="hist-unit"></span>
+          </div>
+          <div class="timeseries"></div>
+        </div>
       </div>
       <div class="paper ranking">
         <div class="line">
@@ -65,13 +47,8 @@
         </div>
         <div class="leaders"></div>
       </div>
-      <div class="paper distribution">
-        <div class="line"><h2>권역별 분포</h2><span></span></div>
-        <div class="plot" role="group" aria-label="선택 지표 점수순"></div>
-        <div class="plot-key"><span>선택 권역</span><span class="median"></span></div>
-      </div>
     </section>
-    <p class="note"></p>
+    <div class="foot"><p class="note"></p><span class="fixed"></span></div>
   </div>
 </div>
 <dialog class="wall" aria-labelledby="wall-title">
@@ -79,12 +56,13 @@
     <div class="identity">
       <svg viewBox="0 0 42 46" aria-hidden="true"><path fill="#4fe6c2" d="M21 1 40 8v13q-1 15-19 24Q3 36 2 21V8Z"/><path fill="#0d2639" d="M21 6 35 11v10q0 11-14 19Q7 32 7 21V11Z"/><path fill="#60efd3" d="M21 11 31 28H11Zm0 7-4 7h8Z" fill-rule="evenodd"/></svg>
       <b>TriGuard <em>AI</em></b>
-      <h1 id="wall-title">통합 위험 상황판</h1>
+      <h1 id="wall-title">권역별 위험 현황</h1>
     </div>
     <span class="source"></span>
-    <div class="clock"><span>현재 시각 · KST</span><time></time></div>
+    <div class="periods"></div>
+    <div class="clock"><span>KST</span><time></time></div>
     <button class="close" aria-label="상황판 닫기" title="상황판 닫기 (Esc)" autofocus>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg><span>닫기</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg><span>나가기</span>
     </button>
   </div>
   <div class="counts" aria-label="지도에 표시된 권역의 통합 등급"></div>

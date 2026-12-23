@@ -1,8 +1,8 @@
 """Local boundary data and office scores for the Streamlit regional map."""
-from base64 import b64encode
 from functools import lru_cache
 import json
 import math
+import re
 from pathlib import Path
 
 # Reuse the simplified boundaries already shipped with the public statistics site.
@@ -66,7 +66,7 @@ def boundaries():
         if code in places:
             raise ValueError("Duplicate province")
         places[code] = dict(code=code, label=short, name=feature["properties"]["name"],
-                            offices=offices, center=[lon, lat], anchor=project(lon, lat), row=row,
+                            offices=offices, anchor=project(lon, lat), row=row,
                             path=outline(feature["geometry"]))
     if places.keys() != PROVINCES.keys():
         raise ValueError("Incomplete boundaries")
@@ -90,17 +90,55 @@ def office_scores(frame):
     return dict(sorted(selected.items()))
 
 
-@lru_cache(maxsize=1)
-def globe_textures():
-    """Bundle fixed map assets only. Missing textures leave the regional SVG usable."""
-    try:
-        return ["data:image/webp;base64," + b64encode((ASSETS / name).read_bytes()).decode("ascii")
-                for name in ("earth.webp", "clouds.webp")]
-    except OSError:
-        return []
+def source_periods(exam, population):
+    """Report only periods identifiable in the inputs used by the score parsers."""
+    periods = []
+    if "연도" in exam and not exam.empty:
+        first, last = int(exam["연도"].min()), int(exam["연도"].max())
+        if 1900 <= first <= last <= 2100:
+            periods.append(("병역판정", f"{last}년" if first == last else f"{first}–{last}년"))
+    if population is not None:
+        # parse_population uses the first matching column for each measure.
+        dates = []
+        for field in ("계_총인구수", "남_20~29세"):
+            column = next((c for c in population.columns if field in str(c)), "")
+            match = re.match(r"^((?:19|20)[0-9]{2})년(0?[1-9]|1[0-2])월_", str(column).strip())
+            if match:
+                dates.append(f"{match[1]}년 {int(match[2])}월")
+        if len(dates) == 2 and dates[0] == dates[1]:
+            periods.append(("인구", dates[0]))
+    return periods
 
 
-def render_map(frame, *, simulation=False, uploaded=False):
+def annual_counts(exam, scores):
+    """One unique, valid disposition count per office and year, without interpolation."""
+    columns = ["지방청", "연도", "처분인원"]
+    if exam is None or not set(columns).issubset(exam):
+        return {}
+    rows = exam.loc[exam["지방청"].isin(scores), columns]
+    rows = rows[~rows.duplicated(["지방청", "연도"], keep=False)].dropna()
+    result = {}
+    for name, year, n in rows.sort_values("연도").itertuples(index=False, name=None):
+        if 1900 <= year <= 2100 and 0 <= n <= 1_000_000_000 and float(n).is_integer():
+            result.setdefault(name, []).append([int(year), int(n)])
+    return {name: points[-7:] for name, points in result.items() if len(points) >= 2}
+
+
+def previous_scores(upload, scores):
+    """Reuse the bounded review parser. Send only office scores, never outcomes or IDs."""
+    from modules.review_queue import parse_upload
+
+    study = parse_upload(upload)
+    if any(row.key not in scores for group in study.groups.values() for row in group):
+        raise ValueError("현재 지도와 일치하는 지방청 이름을 사용하세요.")
+    steps = list(study.groups)[-5:]
+    prior = {}
+    for step in steps:
+        for row in study.groups[step]:
+            prior.setdefault(row.key, []).append([step, float(row.score)])
+    return prior
+
+def render_map(frame, *, simulation=False, exam=None, periods=(), public_files=0):
     import streamlit as st
     from modules.risk_engine import GRADE_CAUTION, GRADE_DANGER
 
@@ -120,11 +158,23 @@ def render_map(frame, *, simulation=False, uploaded=False):
     if len(scores) < len(frame):
         st.warning(f"시도와 연결할 수 없는 {len(frame)-len(scores)}개 권역은 분석표에서만 확인할 수 있습니다.")
     assets = {ext: (ASSETS / f"map.{ext}").read_text(encoding="utf-8") for ext in ("html", "css", "js")}
-    assets["js"] += "\n" + (ASSETS / "globe.js").read_text(encoding="utf-8")
-    assets["css"] += "\n" + (ASSETS / "globe.css").read_text(encoding="utf-8")
     component = st.components.v2.component("triguard.regions", **assets)
-    component(key="simulation_map" if simulation else "public_map",
-              data=dict(places=places, textures=globe_textures(), scores=scores, simulation=simulation, uploaded=uploaded,
-                        thresholds=[GRADE_CAUTION, GRADE_DANGER],
-                        meridians=[[lon, project(lon, 36)[0]] for lon in range(124, 132)],
-                        parallels=[[lat, project(128, lat)[1]] for lat in range(33, 39)]))
+    slot = st.container()
+    prior = {}
+    if not simulation:
+        with st.expander("이전 통합 점수 연결"):
+            st.caption("이번보다 앞선 자료만 올리세요. 같은 기준으로 계산한 결과 CSV 한 개 또는 "
+                       "점검 명단의 전체 권역 점검 양식에 회차를 구분해 넣은 CSV를 사용합니다. "
+                       "대상ID는 지방청 이름과 같아야 합니다. 최근 5회까지 표시하며 현재 점수와 순위는 유지됩니다.")
+            upload = st.file_uploader("이전 권역 점수 CSV", type="csv", max_upload_size=4,
+                                      key="prior_public" if public_files else "prior_uploaded")
+            if upload is not None:
+                try:
+                    prior = previous_scores(upload, scores)
+                except ValueError as exc:
+                    st.warning(f"이전 점수를 연결하지 못했습니다. {exc}")
+    with slot:
+        component(key="simulation_map" if simulation else "public_map",
+                  data=dict(places=places, scores=scores, simulation=simulation, publicFiles=public_files,
+                            periods=periods, prior=prior, counts=annual_counts(exam, scores),
+                            thresholds=[GRADE_CAUTION, GRADE_DANGER]))
