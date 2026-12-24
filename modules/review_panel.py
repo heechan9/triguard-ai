@@ -44,7 +44,8 @@ def _settings(study):
     smallest = min(map(len, study.groups.values()))
     last = max(study.groups)
     end = max([last, *(arrival for arrival, _ in study.feedback.values())])
-    with st.container(border=True):
+    with st.container(key="tg_settings"):
+        st.markdown("#### 회차별 점검 조건")
         left, mid, right = st.columns(3)
         k = left.number_input("회차당 점검 건수", 1, smallest, min(10, smallest),
                               help="가장 작은 회차의 행 수까지 선택할 수 있습니다.")
@@ -66,11 +67,30 @@ def _settings(study):
     return Options(k, seats, minutes, cutoff, seed, normal, missing)
 
 
+def _comparison_chart(study, result):
+    """Chart only aggregate counts. No IDs or free text enter the HTML."""
+    by_hits = bool(result["support"])
+    total = result["support"] if by_hits else len({r.key for group in study.groups.values() for r in group})
+    title = "확정 회차의 양성 포착" if by_hits else "한 번 이상 점검한 대상"
+    legend = "포착 / 양성" if by_hits else "선정 ID / 전체 ID"
+    description = ("미확인 회차를 제외했습니다. 시간 초과 회차는 포함합니다." if by_hits else
+                   "확정된 양성이 없어 전체 회차의 고유 ID 수를 표시합니다.")
+    rows = []
+    for key, summary in result["summary"].items():
+        count = summary["hits" if by_hits else "unique"]
+        rows.append(f'<div class="tg-series"><span>{METHODS[key]}</span>'
+                    f'<i><em style="width:{100*count/total:.3f}%"></em></i>'
+                    f'<div><b>{count:,}</b> / {total:,}</div></div>')
+    st.html(f'<div class="tg-comparison"><div><b>{title}</b><span>{legend}</span></div>'
+            f'{"".join(rows)}<p>{description}</p></div>')
+
+
 def _overview(study, opts, result):
     total = len(study.groups)
     assessed = len(result["assessed"])
     pending = sum(result["pending"].values())
-    a, b, c, d = st.columns(4)
+    with st.container(key="tg_review_stats"):
+        a, b, c, d = st.columns(4)
     a.metric("방식별 점검", f"{total * opts.k:,}건")
     b.metric("결과 확정 회차", f"{assessed} / {total}")
     c.metric("미확인", f"{pending:,}건")
@@ -90,13 +110,13 @@ def _overview(study, opts, result):
             row.update({"시간 초과": len(over), "최초 초과": f"{over[0]}회" if over else "없음",
                         "공통 회차": s["common"], "공통 순증": f"{s['net']:+d}건" if s["common"] else "비교 보류"})
         rows.append(row)
-    st.subheader("같은 건수를 점검하면")
+    st.subheader("방식별 점검 결과")
     cfg = {}
     if result["support"]:
         cfg["포착"] = st.column_config.ProgressColumn("포착", min_value=0, max_value=result["support"], format="%d")
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config=cfg)
-    st.caption("고유 대상은 전체 회차에서 한 번 이상 선정된 ID 수입니다. 새 포착과 추가 누락은 점수순 대비입니다. "
-               "포착은 시간을 초과한 회차도 포함합니다. 공통 순증은 두 방식 모두 시간을 지킨 확정 회차만 비교합니다.")
+    st.caption("고유 대상은 한 번 이상 선정된 ID 수입니다. 새 포착과 추가 누락은 점수순과 비교합니다. "
+               "공통 순증은 두 방식 모두 한도를 지킨 확정 회차만 계산합니다.")
     if study.masks_known:
         st.caption("시간 한도는 초과 여부만 판정합니다. 한도를 바꿔도 명단은 유지되며, "
                    "공통 회차가 다른 두 방식의 순증은 직접 비교할 수 없습니다.")
@@ -181,13 +201,11 @@ def _drill_down(study, opts, result):
 
 
 def review_panel():
-    st.header("점검 우선순위")
-    st.write("점검할 수 있는 건수와 시간을 정하고, 같은 대상에서 어떤 방식이 무엇을 놓치는지 비교하세요.")
     sample = b"\xef\xbb\xbf" + SAMPLE.read_bytes().removeprefix(b"\xef\xbb\xbf")
-    left, right = st.columns([3, 1])
-    source = left.radio("자료 선택", ["합성 예제", "내 CSV"], horizontal=True)
-    right.download_button("예제 CSV 받기", sample,
-                          "review-example.csv", "text/csv", on_click="ignore")
+    with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+        source = st.radio("자료 선택", ["합성 예제", "내 CSV"], horizontal=True, label_visibility="collapsed")
+        st.download_button("예제 CSV 받기", sample, "review-example.csv", "text/csv", on_click="ignore",
+                           icon=":material/download:")
     if source == "합성 예제":
         st.caption("가상 대상 16개를 세 번 검토합니다. 기준을 4회에서 3회로 바꾸면 두 건의 결과가 대기 상태가 됩니다.")
         upload = BytesIO(sample)
@@ -206,10 +224,16 @@ def review_panel():
         study = parse_upload(upload)
         if study.regional:
             st.caption("지역 결과표에서 지방청과 통합Risk만 읽었습니다. 위험등급을 정답으로 바꾸지 않습니다.")
-        opts = _settings(study)
-        result = compare(study, opts)
+        with st.container(key="tg_lab"):
+            inputs, chart = st.columns([1.06, 1])
+            with inputs:
+                opts = _settings(study)
+            result = compare(study, opts)
+            with chart:
+                _comparison_chart(study, result)
     except ValueError as exc:
         st.error(str(exc))
         return
     _overview(study, opts, result)
-    _drill_down(study, opts, result)
+    with st.container(key="tg_results"):
+        _drill_down(study, opts, result)

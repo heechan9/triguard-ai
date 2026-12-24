@@ -4,8 +4,6 @@ TriGuard AI - Streamlit 시각화 모듈
 위험등급 색상, 테이블, 차트, 지도, 대응 가이드
 """
 
-import json
-import os
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -16,47 +14,16 @@ import streamlit as st
 # ─────────────────────────────────────────────
 
 GRADE_COLORS = {
-    "정상": "#2ecc71",
-    "주의": "#f1c40f",
-    "위험": "#e74c3c",
+    "정상": "#43dbb7",
+    "주의": "#f9bb58",
+    "위험": "#ff737c",
 }
 
 GRADE_BG = {
-    "정상": "background-color: #d5f5e3; color: #1a5c34;",
-    "주의": "background-color: #fef9e7; color: #7d6608;",
-    "위험": "background-color: #fadbd8; color: #922b21;",
+    "정상": "background-color: #0d2b29; color: #6ee5c5;",
+    "주의": "background-color: #2b2216; color: #ffd088;",
+    "위험": "background-color: #361b24; color: #ff98a5;",
 }
-
-# 지방청 → 시도 역매핑 (choropleth용)
-JIBANG_TO_SIDO = {
-    "서울":    ["서울특별시"],
-    "부산울산": ["부산광역시", "울산광역시"],
-    "대구경북": ["대구광역시", "경상북도"],
-    "경인":    ["경기도"],
-    "경기북부": ["경기도"],
-    "광주전남": ["광주광역시", "전라남도"],
-    "대전충남": ["대전광역시", "충청남도", "세종특별자치시"],
-    "강원":    ["강원도"],
-    "강원영동": ["강원도"],
-    "충북":    ["충청북도"],
-    "전북":    ["전라북도"],
-    "경남":    ["경상남도"],
-    "제주":    ["제주특별자치도"],
-    "인천":    ["인천광역시"],
-}
-
-# GeoJSON 경로 (app.py 기준 상대경로)
-GEOJSON_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "korea_provinces.json")
-GEOJSON_FALLBACK = os.path.join(os.path.dirname(__file__), "..", "korea_provinces.json")
-
-
-def _load_geojson():
-    for path in [GEOJSON_PATH, GEOJSON_FALLBACK]:
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as f:
-                return json.load(f)
-    return None
-
 
 # ─────────────────────────────────────────────
 # 위험등급 스타일
@@ -72,11 +39,11 @@ def style_score_cell(val) -> str:
     except (ValueError, TypeError):
         return ""
     if v >= 60:
-        return "background-color: #fadbd8; color: #922b21;"
+        return GRADE_BG["위험"]
     elif v >= 35:
-        return "background-color: #fef9e7; color: #7d6608;"
+        return GRADE_BG["주의"]
     else:
-        return "background-color: #d5f5e3; color: #1a5c34;"
+        return GRADE_BG["정상"]
 
 
 def apply_risk_style(df: pd.DataFrame, score_cols: list = None, grade_col: str = "위험등급"):
@@ -101,16 +68,11 @@ def apply_risk_style(df: pd.DataFrame, score_cols: list = None, grade_col: str =
 
 def render_kpi_cards(result_df: pd.DataFrame):
     counts = result_df["위험등급"].value_counts()
-    danger  = counts.get("위험", 0)
-    caution = counts.get("주의", 0)
-    normal  = counts.get("정상", 0)
-    total   = len(result_df)
-
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("위험 지역", f"{danger}개")
-    col2.metric("주의 지역", f"{caution}개")
-    col3.metric("정상 지역", f"{normal}개")
-    col4.metric("전체 권역", f"{total}개")
+    with st.container(key="tg_kpis"):
+        cols = st.columns(4)
+        cols[0].metric("전체 권역", f"{len(result_df)}개", icon=":material/grid_view:")
+        for col, (grade, icon) in zip(cols[1:], [("위험", "warning"), ("주의", "error"), ("정상", "check_circle")]):
+            col.metric(f"{grade} 지역", f"{counts.get(grade, 0)}개", icon=f":material/{icon}:")
 
 
 # ─────────────────────────────────────────────
@@ -123,14 +85,14 @@ def render_result_table(result_df: pd.DataFrame):
     ] if c in result_df.columns]
 
     display_df = result_df[display_cols].copy()
-    display_df = display_df.sort_values("통합Risk", ascending=False).reset_index(drop=True)
+    display_df = display_df.sort_values(["통합Risk", "지방청"], ascending=[False, True]).reset_index(drop=True)
 
     styled = apply_risk_style(
         display_df,
-        score_cols=["인력Risk", "감염병DC", "물자Risk", "통합Risk"],
+        score_cols=["통합Risk"],
         grade_col="위험등급"
     )
-    st.dataframe(styled, width="stretch", height=460)
+    st.dataframe(styled.format(precision=2), hide_index=True, width="stretch", height="content")
 
 
 # ─────────────────────────────────────────────
@@ -143,8 +105,8 @@ def render_bar_chart(result_df: pd.DataFrame, score_col: str = "통합Risk", tit
         return
 
     chart_df = result_df[["지방청", score_col, "위험등급"]].copy()
-    chart_df = chart_df.sort_values(score_col, ascending=True)
-    chart_df["color"] = chart_df["위험등급"].map(GRADE_COLORS)
+    chart_df = chart_df.sort_values([score_col, "지방청"], ascending=[True, False])
+    chart_df["color"] = chart_df["위험등급"].map({"정상": "#43c5ac", "주의": "#e8a951", "위험": "#ff6a77"})
 
     fig = go.Figure(go.Bar(
         x=chart_df[score_col],
@@ -157,107 +119,18 @@ def render_bar_chart(result_df: pd.DataFrame, score_col: str = "통합Risk", tit
     ))
     fig.update_layout(
         title=title,
-        xaxis=dict(title="Risk Score", range=[0, 100]),
+        xaxis=dict(title="통합 점수" if score_col == "통합Risk" else score_col, range=[0, 100], gridcolor="#23384b"),
         yaxis=dict(title=""),
-        height=420,
-        margin=dict(l=10, r=40, t=40, b=10),
+        height=530,
+        margin=dict(l=10, r=35, t=28, b=10),
+        bargap=0.52,
+        font=dict(color="#c6d6e8"),
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
     )
-    fig.add_vline(x=60, line_dash="dash", line_color="#e74c3c", annotation_text="위험", annotation_position="top")
-    fig.add_vline(x=35, line_dash="dash", line_color="#f1c40f", annotation_text="주의", annotation_position="top")
-    st.plotly_chart(fig, width="stretch")
-
-
-# ─────────────────────────────────────────────
-# 지도 시각화 (choropleth)
-# ─────────────────────────────────────────────
-
-def render_map(result_df: pd.DataFrame, score_col: str = "통합Risk", title: str = "지방청별 Risk Score 지도"):
-    """
-    지방청별 Risk Score를 시도 단위 choropleth 지도로 표시.
-    하나의 지방청이 여러 시도에 걸치는 경우 동일값 복사.
-    """
-    geo = _load_geojson()
-    if geo is None:
-        st.warning("GeoJSON 파일이 없어 지도를 표시할 수 없습니다. data/ 폴더에 korea_provinces.json을 넣어주세요.")
-        return
-
-    # 지방청 → 시도 확장
-    rows = []
-    for _, row in result_df.iterrows():
-        jibang = str(row["지방청"]).strip()
-        sido_list = JIBANG_TO_SIDO.get(jibang, [])
-        for sido in sido_list:
-            rows.append({
-                "시도":   sido,
-                "지방청": jibang,
-                score_col: row[score_col],
-                "위험등급": row.get("위험등급", "정상"),
-            })
-
-    if not rows:
-        st.warning("지도 매핑 데이터가 없습니다.")
-        return
-
-    map_df = pd.DataFrame(rows)
-    map_df = map_df.groupby("시도", as_index=False).agg({
-        score_col: "mean",
-        "지방청": lambda x: " / ".join(sorted(set(x))),
-        "위험등급": "first",
-    })
-
-    for feat in geo["features"]:
-        feat["id"] = feat["properties"]["name"]
-
-    color_scale = [
-        [0.0,  "#2ecc71"],
-        [0.35, "#2ecc71"],
-        [0.35, "#f1c40f"],
-        [0.60, "#f1c40f"],
-        [0.60, "#e74c3c"],
-        [1.0,  "#e74c3c"],
-    ]
-
-    fig = px.choropleth(
-        map_df,
-        geojson=geo,
-        locations="시도",
-        featureidkey="properties.name",
-        color=score_col,
-        color_continuous_scale=color_scale,
-        range_color=[0, 100],
-        hover_name="지방청",
-        hover_data={
-            "시도": True,
-            "지방청": False,
-            score_col: ":.1f",
-            "위험등급": True,
-        },
-       
-        title=title,
-    )
-    fig.update_geos(
-        fitbounds="locations",
-        visible=False,
-    )
-    fig.update_layout(
-        height=560,
-        margin=dict(l=0, r=0, t=40, b=0),
-        coloraxis_colorbar=dict(
-            title="Risk Score",
-            tickvals=[0, 35, 60, 100],
-            ticktext=["0 (정상)", "35 (주의)", "60 (위험)", "100"],
-        ),
-        paper_bgcolor="rgba(0,0,0,0)",
-        hoverlabel=dict(
-            bgcolor="black",
-            font=dict(color="white", size=13),
-        ),
-    )
-    st.plotly_chart(fig, width="stretch")
-    st.caption("마우스를 지역 위에 올리면 지방청명, Risk Score, 위험등급을 확인할 수 있습니다.")
-    st.caption("※ 지방청 권역이 여러 시도에 걸치는 경우(예: 부산울산, 대구경북) 해당 시도에 동일 점수 표시")
+    fig.add_vline(x=60, line_dash="dash", line_color="#ff737c", annotation_text="위험", annotation_position="top")
+    fig.add_vline(x=35, line_dash="dash", line_color="#f9bb58", annotation_text="주의", annotation_position="top")
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
 
 # ─────────────────────────────────────────────
@@ -275,7 +148,7 @@ def render_manpower_detail(manpower_df: pd.DataFrame):
         return
 
     display = manpower_df[cols].copy().sort_values("인력Risk", ascending=False).reset_index(drop=True)
-    styled = apply_risk_style(display, score_cols=["인력Risk"])
+    styled = apply_risk_style(display)
     st.dataframe(styled, width="stretch")
 
 
@@ -670,7 +543,7 @@ def render_anomaly_table(anomaly_df: pd.DataFrame):
 
     def highlight_anomaly(row):
         if row.get("이상권역", False):
-            return ["background-color: #fadbd8"] * len(row)
+            return ["background-color: #361b24"] * len(row)
         return [""] * len(row)
 
     styled = anomaly_df.style.apply(highlight_anomaly, axis=1)

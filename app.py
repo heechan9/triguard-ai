@@ -8,6 +8,8 @@ import os
 import streamlit as st
 import pandas as pd
 
+from modules.dashboard import configure, heading, sidebar_guide, source_note
+from modules.korea_map import render_map, source_periods
 from modules.review_panel import regional_panel, review_panel
 from modules.preprocess import (
     load_csv,
@@ -50,7 +52,6 @@ from modules.visualize import (
     render_kpi_cards,
     render_result_table,
     render_bar_chart,
-    render_map,
     render_manpower_detail,
     render_disease_components,
     render_material_components,
@@ -111,15 +112,7 @@ def load_auto(key: str):
 # 페이지 설정
 # ─────────────────────────────────────────────
 
-st.set_page_config(
-    page_title="TriGuard AI",
-    page_icon="🛡️",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
-st.title("TriGuard AI")
-st.caption("감염병·병역자원 데이터 기반 지역별 병력운용 Risk Score 분석 및 조기경보 시스템")
+configure()
 
 # ─────────────────────────────────────────────
 # 자동 로드 여부 확인
@@ -134,20 +127,21 @@ auto_count = sum(1 for v in auto_files_found.values() if v)
 # ─────────────────────────────────────────────
 
 with st.sidebar:
-    st.header("실행 설정")
-    mode = st.radio("실행 모드", ["실제 데이터 모드", "시뮬레이션 모드", "점검 우선순위"], index=0)
-
-    st.caption("점검 우선순위에서 예제나 결과 CSV로 검토 방식을 비교할 수 있습니다.")
+    mode = st.radio("실행 모드", ["실제 데이터 모드", "시뮬레이션 모드", "점검 우선순위"], index=0,
+                    label_visibility="collapsed", width="stretch", key="tg_nav")
 
     if mode == "실제 데이터 모드":
         if auto_count > 0:
-            st.success(f"✅ data/ 폴더에서 {auto_count}개 파일 자동 감지")
             use_auto = st.toggle("자동 로드 사용", value=True)
         else:
             st.info("data/ 폴더에 CSV가 없습니다. 직접 업로드하세요.")
             use_auto = False
 
+        source_box = st.empty()
+        with source_box:
+            source_note(auto_count if use_auto else 0, [])
         if not use_auto or auto_count == 0:
+            st.caption("병역판정검사 파일이 필요합니다. 파일당 최대 10 MiB입니다.")
             st.subheader("병무청")
             f_exam   = st.file_uploader("병역판정검사_현황.csv",   type="csv", max_upload_size=10, key="exam")
             f_enlist = st.file_uploader("현역병_입영현황.csv",     type="csv", max_upload_size=10, key="enlist")
@@ -170,10 +164,13 @@ with st.sidebar:
             f_dapa_dom = f_dapa_for = f_dapa_bidders = f_strategic = None
             f_population = None
 
-        st.divider()
-        st.caption("직접 업로드할 때는 병역판정검사 파일이 필요합니다. 파일당 최대 10 MiB입니다.")
+    if mode != "점검 우선순위":
+        sidebar_guide()
+    else:
+        st.caption("이전에 받은 결과 CSV 또는 점검 양식을 불러와 회차별 점검 방식을 비교하세요.")
 
 if mode == "점검 우선순위":
+    heading(mode)
     review_panel()
     st.stop()
 
@@ -195,14 +192,16 @@ for name, weights in [
 # ─────────────────────────────────────────────
 
 if mode == "시뮬레이션 모드":
-    st.info("시뮬레이션 모드로 데이터를 생성합니다.")
+    heading(mode)
     seed = st.slider("시뮬레이션 시드", 0, 100, 42)
     result_df = generate_simulation_data(seed=seed)
-    st.subheader("통합 위험 평가")
     render_kpi_cards(result_df)
-    render_result_table(result_df)
-    render_bar_chart(result_df, "통합Risk", "")
-    regional_panel(result_df, simulation=True)
+    render_map(result_df, simulation=True)
+    with st.container(key="tg_chart"):
+        render_result_table(result_df)
+        render_bar_chart(result_df, "통합Risk", "")
+    with st.container(key="tg_queue"):
+        regional_panel(result_df, simulation=True)
     st.markdown("---")
     render_response_guide(result_df)
     st.stop()
@@ -212,13 +211,14 @@ if mode == "시뮬레이션 모드":
 # ─────────────────────────────────────────────
 
 @st.cache_data(show_spinner=False)
-def _cached_load_csv(path: str) -> pd.DataFrame:
+def _cached_load_csv(path: str, modified_ns: int) -> pd.DataFrame:
     return load_csv(path)
 
 
 def _load_raw(key, uploaded_file):
     if use_auto and auto_files_found.get(key):
-        return _cached_load_csv(auto_files_found[key])
+        path = auto_files_found[key]
+        return _cached_load_csv(path, os.stat(path).st_mtime_ns)
     if uploaded_file is not None:
         # Apply the bounded reader before allocating a second copy. Never cache user files.
         try:
@@ -332,10 +332,10 @@ if raw is not None:
         st.error(f"전략물자 로드 오류: {e}")
 
 population_df = None
-raw = _load_raw("population", f_population)
-if raw is not None:
+population_raw = _load_raw("population", f_population)
+if population_raw is not None:
     try:
-        population_df = parse_population(raw)
+        population_df = parse_population(population_raw)
     except Exception as e:
         st.error(f"인구 데이터 로드 오류: {e}")
 
@@ -346,6 +346,10 @@ if raw is not None:
 if exam_df is None:
     st.warning("병역판정검사 데이터가 없어 인력 Risk 계산이 불가합니다. 시뮬레이션 모드를 사용하세요.")
     st.stop()
+
+periods = source_periods(exam_df, population_raw if population_df is not None and not population_df.empty else None)
+with source_box:
+    source_note(auto_count if use_auto else 0, periods)
 
 with st.spinner("인력 Risk 계산 중..."):
     try:
@@ -389,41 +393,30 @@ render_warnings(all_warnings)
 # 메인 대시보드
 # ─────────────────────────────────────────────
 
-st.subheader("통합 위험 평가")
+heading(mode, auto=use_auto, frame=result_df)
 render_kpi_cards(result_df)
 
 tab1, tab2, tab3, tab4, review_tab = st.tabs(["지도", "분석 결과", "상세 정보", "맞춤 대응 가이드", "점검 명단"])
 
 with tab1:
-    st.markdown("#### 지방청별 Risk Score 분포")
-    render_map(result_df, "통합Risk", "")
-    
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown("#### 인력 Risk")
-        render_map(result_df, "인력Risk", "")
-    with col2:
-        st.markdown("#### 감염병 Disruption")
-        render_map(result_df, "감염병DC", "")
+    render_map(result_df, exam=exam_df, periods=periods, public_files=auto_count if use_auto else 0)
 
 with tab2:
     top3 = result_df.sort_values(["통합Risk", "지방청"], ascending=[False, True]).head(3)[
         ["지방청", "통합Risk", "인력Risk", "감염병DC", "물자Risk", "위험등급"]
     ]
-    st.info(f"우선점검 권역: {' · '.join(top3['지방청'].tolist())}")
+    st.markdown("#### 우선 점검 권역")
     st.dataframe(top3.reset_index(drop=True), width="stretch", hide_index=True)
-    st.caption("위험·주의 등급 기준은 유지하되, 같은 등급 내 Score 기준 우선순위 판단용입니다.")
+    st.caption("통합 점수가 높은 순서입니다. 동점이면 지방청 이름순으로 정렬합니다.")
 
-    st.markdown("---")
+    col_left, col_right = st.columns([1.6, 1], gap="medium")
 
-    col_left, col_right = st.columns([2, 1])
-
-    with col_left:
-        st.markdown("#### 지방청별 Risk Score")
+    with col_left, st.container(key="tg_real"):
+        st.markdown("#### 권역별 점수")
         render_result_table(result_df)
     
-    with col_right:
-        st.markdown("#### 위험도 분포")
+    with col_right, st.container(key="tg_chart"):
+        st.markdown("#### 통합 점수 분포")
         render_bar_chart(result_df, "통합Risk", "")
     
     st.markdown("---")
@@ -464,15 +457,7 @@ with tab2:
             if high_risk:
                 st.error(f"고위험군: {', '.join(high_risk)}")
     
-    st.markdown("---")
-    st.download_button(
-        "결과 CSV 다운로드",
-        data=result_df.to_csv(index=False).encode("utf-8-sig"),
-        file_name="triguard_risk_result.csv",
-        mime="text/csv",
-    )
-
-with review_tab:
+with review_tab, st.container(key="tg_queue"):
     regional_panel(result_df)
 
 with tab3:
