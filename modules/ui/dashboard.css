@@ -30,6 +30,7 @@
 }
 [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] > div:nth-child(2) label:before {content:"tune"}
 [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] > div:nth-child(3) label:before {content:"checklist"}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] > div:nth-child(4) label:before {content:"travel_explore"}
 .tg-source {display:flex;align-items:center;gap:10px;margin-top:13px;padding:22px 0 2px;border-top:1px solid #233343;font-size:14px;font-weight:650}
 .tg-source i,.tg-guide i {display:inline-block;width:8px;height:8px;border-radius:50%;background:#55dcc8}
 .tg-source i {box-shadow:0 0 0 4px #38cbae16;margin-left:3px}
