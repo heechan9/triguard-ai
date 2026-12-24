@@ -20,7 +20,7 @@ test('Actual report tables preserve source counts, missing values and pinned pro
  vm.createContext(context);vm.runInContext(code,context);
  for(const region of Object.keys(offices))for(const year of [2019,2025]){
    context.selected=region;$('#year').value=String(year);$('#prepareReport').handlers.click();
-   const html=$('#reportPreview').innerHTML;
+   const html=$('#reportBody').innerHTML;
    const body=html.match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
    const cells=[...body.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(m=>m[1]);
    const expected=fields.flatMap(f=>data.rows.filter(r=>r.year===year&&offices[region].includes(r.office)).map(r=>r.values[f].toLocaleString('ko-KR')));
