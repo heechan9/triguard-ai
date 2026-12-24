@@ -190,8 +190,10 @@ export default function render({ parentElement, data }) {
     return article;
   }
 
-  // This chart never estimates earlier integrated scores from the current inputs.
-  // A gap in the source years or rounds breaks the line.
+  // The upload window covers all offices. An office may be absent from its last round.
+  const rounds = Object.values(data.prior).flat().map(([step]) => step);
+  let viewedPoint;
+
   function trend(place, preferred) {
     const offices = present(place);
     const section = $('.history');
@@ -218,8 +220,28 @@ export default function render({ parentElement, data }) {
     const count = new Intl.NumberFormat('ko-KR');
     const displayValue = v => prior ? fmt(v) + '점' : count.format(v) + '명';
     const label = t => t === null ? '이번' : String(t) + (prior ? '회' : '');
-    const wideLabels = prior && points.some(([t]) => t > 9999);
-    const description = points.map(([t, v]) => label(t) + ' ' + displayValue(v)).join(', ');
+    const period = t => prior ? label(t) : t + '년';
+    // Use one continuity rule for the line, point readout and accessible description.
+    // "이번" is compared only with a recorded score in the final CSV round.
+    const first = prior ? Math.min(...rounds) : points[0][0];
+    const gaps = points.map(([t], i) => {
+      const from = i ? points[i-1][0] + 1 : first;
+      const to = t === null ? Math.max(...rounds) : t - 1;
+      if (from > to) return '';
+      return (from === to ? '' : from + '–') + period(to) + ' 자료 없음';
+    });
+    const change = i => {
+      if (gaps[i]) return gaps[i];
+      if (!i) return '표시 구간 시작';
+      const [before, previous] = points[i-1];
+      const now = points[i][1];
+      // Use the displayed precision for scores, including decimal ties.
+      const diff = prior ? Number(fmt(now)) - Number(fmt(previous)) : now - previous;
+      return (prior ? label(before) : '전년') + ' 대비 ' + (diff > 0 ? '+' : '') + displayValue(diff);
+    };
+    const wideLabels = prior && points.length > 4 && points.some(([t]) => t > 9999);
+    const description = points.map(([t, v]) => label(t) + ' ' + displayValue(v))
+      .concat(gaps.filter(Boolean)).join(', ');
     const values = points.map(p => p[1]);
     const min = Math.min(...values), max = Math.max(...values);
     const step = prior ? 5 : Math.pow(10, Math.max(0, Math.floor(Math.log10(Math.max(1, max - min))) - 1));
@@ -230,10 +252,11 @@ export default function render({ parentElement, data }) {
     const x = i => left + (310 - left) * i / (values.length - 1);
     const y = v => 10 + (high - v) * 76 / (high - low);
     const chart = svg('svg', {viewBox:'0 0 336 115', role:'img', 'aria-label':office+' '+title+' · '+description});
-    const addText = (x,y,t,align='middle',className='axis') => {
-      const text = svg('text', {x,y,'text-anchor':align,class:className});
+    const addText = (x,y,t,align='middle') => {
+      const text = svg('text', {x,y,'text-anchor':align,class:'axis'});
       text.textContent = t;
       chart.append(text);
+      return text;
     };
     const defs = svg('defs', {});
     const shade = svg('linearGradient', {id:'hist-shade',x1:'0%',y1:'0%',x2:'0%',y2:'100%'});
@@ -248,7 +271,7 @@ export default function render({ parentElement, data }) {
     }
     let start = 0;
     for (let i = 1; i <= points.length; i++) {
-      if (i < points.length && (points[i][0] === null || points[i][0] === points[i-1][0]+1)) continue;
+      if (i < points.length && !gaps[i]) continue;
       const line = values.slice(start,i).map((v,j) => x(start+j)+','+y(v)).join(' ');
       if (i-start > 1) {
         chart.append(svg('polygon', {points:line+' '+x(i-1)+',86 '+x(start)+',86',fill:'url(#hist-shade)'}));
@@ -256,17 +279,61 @@ export default function render({ parentElement, data }) {
       }
       start = i;
     }
-    points.forEach(([t,v], i) => {
-      const last = i === points.length-1;
-      const point = svg('circle',{cx:x(i),cy:y(v),r:last?4.7:3.6,fill:last?'#72e3c5':'#12202f',
-        stroke:last?'#e3fff6':'#64cdb9','stroke-width':1.8});
+    const guide = svg('line', {class:'cursor', y1:5, y2:89});
+    chart.append(guide);
+    const marks = points.map(([t,v], i) => {
+      if (i && gaps[i]) {
+        const gap = svg('g',{class:'break-mark', transform:'translate('+x(i-.5)+' 48)'});
+        const reason = svg('title', {});
+        reason.textContent = gaps[i];
+        gap.append(reason, svg('rect',{x:-14,y:-18,width:28,height:36,fill:'transparent'}),
+          svg('path',{d:'M-5 5l4 -10m2 10l4 -10'}));
+        gap.onclick = e => {e.stopPropagation(); show(i);};
+        chart.append(gap);
+      }
+      const point = svg('circle',{cx:x(i), cy:y(v), r:3.6});
       const hint = svg('title',{});
       hint.textContent = label(t)+' · '+displayValue(v);
       point.append(hint);
       chart.append(point);
-      if (!wideLabels || i % 2 === 0 || last) addText(x(i),108,label(t),'middle',last?'axis now':'axis');
+      return {point, axis:addText(x(i),108,label(t))};
     });
-    chartBox.append(chart);
+
+    // The native picker and tapping anywhere in a point's column do the same thing.
+    const readout = make('div','hist-reading');
+    const when = make('select','hist-period');
+    when.setAttribute('aria-label', office + ' ' + title + ' 시점');
+    points.forEach(([t], i) => when.add(new Option(period(t), String(i))));
+    const amount = make('strong');
+    const delta = make('span');
+    readout.append(when, amount, delta);
+    function show(i) {
+      viewedPoint = {office, index:i};
+      when.selectedIndex = i;
+      amount.textContent = displayValue(values[i]);
+      delta.textContent = change(i);
+      delta.classList.toggle('missing', Boolean(gaps[i]));
+      guide.setAttribute('x1', x(i));
+      guide.setAttribute('x2', x(i));
+      marks.forEach(({point, axis}, j) => {
+        point.classList.toggle('now', i === j);
+        axis.classList.toggle('now', i === j);
+        if (wideLabels) {
+          const parity = points[i][0] === null ? 0 : i % 2;
+          const visible = points[j][0] === null || j % 2 === parity;
+          axis.setAttribute('visibility', visible ? 'visible' : 'hidden');
+        }
+      });
+    }
+    when.onchange = () => show(when.selectedIndex);
+    chart.onclick = e => {
+      // SVG may be letterboxed in the full-screen panel.
+      const here = new DOMPoint(e.clientX, e.clientY).matrixTransform(chart.getScreenCTM().inverse());
+      const nearest = Math.round((here.x - left) / (x(1) - left));
+      show(Math.max(0, Math.min(points.length-1, nearest)));
+    };
+    chartBox.append(readout, chart);
+    show(viewedPoint?.office === office ? viewedPoint.index : points.length-1);
   }
 
   function select(place, preferred) {

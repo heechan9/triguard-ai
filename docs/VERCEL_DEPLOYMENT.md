@@ -1,12 +1,17 @@
-# Vercel 정적 데모 운영
+# Vercel 공개 통계와 Streamlit 분석 앱
 
 ## 대표 접속 경로
 
-- 공개 데모·포트폴리오 대표 주소: https://triguard-ai.vercel.app/
-- Streamlit: CSV 업로드와 Python 재분석을 위한 보조 도구. 필요할 때 `streamlit run app.py`로 로컬 실행합니다.
-- 기존 Streamlit 앱은 삭제하지 않습니다. 휴면 앱을 공개 대표 링크로 안내하지 않습니다.
+- [Vercel 공개 통계](https://triguard-ai.vercel.app/)에서 지역·연도별 자료를 조회하고 공유합니다. [CSV 품질 검토](https://triguard-ai.vercel.app/quality)는 브라우저 안에서 처리합니다.
+- [기존 Streamlit 앱](https://3bz6wtqeudmpu6rpfwpzql.streamlit.app/)은 휴면 상태일 수 있으며 연결된 저장소와 버전은 확인되지 않았습니다. 권역 점수 재계산, 전체화면 지도와 점검 명단은 [최신 main을 내 PC에서 실행](STREAMLIT_REVIEW.md#내-pc에서-실행)해 확인할 수 있습니다.
 
-## 확인된 배포 상태 (2026-09-20)
+## Vercel 빌드와 확인 범위
+
+[`vercel.json`](../vercel.json)은 [공개 통계 빌드 스크립트](../scripts/build_public_statistics.py)를 실행해 `public-statistics/`의 파일과 검증된 데이터로 `dist/`를 구성합니다. Streamlit의 `app.py`는 이 배포에서 실행되지 않습니다. 두 화면의 [기능 비교](FEATURE_PARITY_STATUS.md)를 참고하세요.
+
+2026년 12월 24일 확인 당시 Vercel에서 대표 주소에 연결된 운영 배포는 [main의 e0969cf](https://github.com/heechan9/triguard-ai/commit/e0969cf7d07d6bc04de7f755f4c6b789f23b621d)로 표시됐고 상태는 `READY`였습니다. 이 기록은 Vercel의 배포 정보에 한정됩니다. 보안 헤더 적용 여부와 Streamlit의 배포 버전은 별도로 확인해야 합니다.
+
+## 과거 배포 기록 (2026-09-20)
 
 ### 공개 응답 재확인
 
@@ -33,11 +38,9 @@ README의 포털 수준 출처 안내는 개별 데이터셋의 출처 검증을
 
 Vercel 프로젝트 `triguard-ai`의 production 배포는 `dpl_D7rgtq1yHpBrLsoTh6DbywaqrUWq`이며, 대표 alias는 `triguard-ai.vercel.app`입니다. 대표 URL에서 HTML 화면이 열리는 것을 확인했습니다. 전체 기능·데이터 로딩 검증 완료를 뜻하지 않습니다.
 
-현재 대표 화면은 저장소의 최신 UI와 다릅니다. 프로젝트의 배포 목록에는 최근 GitHub 보안 PR에 대응하는 신규 배포가 확인되지 않았습니다. 따라서 PR #17·#18의 main 병합과 Vercel 운영 반영은 구분합니다. 이번 문서 변경은 기존 주소 안내이며 신규 배포·승격·Git 연동 설정 변경을 수행하지 않습니다.
+당시 대표 화면은 저장소의 UI와 달랐습니다. 배포 목록에서 GitHub 보안 PR #17·#18에 대응하는 신규 배포를 확인하지 못했습니다.
 
-TriGuard의 기존 Streamlit 앱은 파일 업로드와 상세 분석용으로 유지한다. Vercel 버전은 같은 계산 모듈로 미리 생성한 공개데이터 결과를 빠르게 열람하는 정적 데모다.
-
-## 결과 갱신
+## 보관 연구 점수 갱신
 
 공개데이터 파일이나 계산 규칙이 바뀌면 저장소 루트에서 다음 명령을 실행한다.
 
@@ -45,7 +48,7 @@ TriGuard의 기존 Streamlit 앱은 파일 업로드와 상세 분석용으로 �
 PYTHONPATH=. python scripts/export_web_data.py
 ```
 
-생성된 `web/data/risk_snapshot.json`을 검토하고 함께 커밋한다. Vercel 빌드에서는 Python 분석 환경을 다시 만들지 않고 검토된 정적 파일만 `dist`로 복사한다.
+생성된 `web/data/risk_snapshot.json`을 검토하고 함께 커밋한다. Vercel 빌드에서는 [연구 점수 검증기](../scripts/export_research_scores.py)가 저장된 값을 확인하고 `dist/data/research_scores.json`으로 내보낸다. `web/`의 이전 화면은 배포 대상에서 제외된다.
 
 ## 배포
 
@@ -58,6 +61,6 @@ Vercel에서 저장소를 가져오면 루트의 `vercel.json`이 빌드 및 출
 - 통합점수만으로 자동 조치하거나 자원을 배분하지 않는다.
 - 결과 갱신 시 생성 시각, 경고 목록과 구성요소 점수를 함께 확인한다.
 - 지도는 원본 `korea_provinces.json`에서 생성한 경량 웹 스냅샷을 사용하며 외부 지도 API나 API 키를 사용하지 않는다.
-- 하나의 시·도를 복수 지방청이 담당하면 지도에는 해당 지방청 점수의 평균을 표시한다.
+- 경기·강원처럼 관할 지방청이 두 곳인 경우 두 지방청의 기록을 따로 표시한다.
 
-원본 지도가 바뀌면 `python scripts/export_web_geojson.py`로 웹용 지도를 다시 생성한다.
+공개 통계와 Streamlit은 [같은 시도 경계 파일](../public-statistics/data/korea_provinces.json)을 사용한다. `scripts/export_web_geojson.py`의 출력은 이전 `web/` 화면용이다.
