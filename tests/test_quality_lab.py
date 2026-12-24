@@ -14,6 +14,15 @@ from scripts.quality_metrics import (burden, change, combined, feedback_summary,
 
 
 class Ranking(unittest.TestCase):
+    def test_minimum_respects_scores_for_reserved_and_remaining_places(self):
+        ids = np.arange(1, 7)
+        scores = np.array([.31, .32, .35, .92, .65, .87])
+        # The two highest masked scores belong to IDs 3 and 2, regardless of row order.
+        for rows in (np.arange(6), np.array([5, 2, 0, 1, 4, 3])):
+            for minimum, expected in ((0, [4, 6, 5, 3]), (2, [4, 6, 3, 2])):
+                pos = rank_with_minimum(ids[rows], scores[rows], ids[rows] <= 3, 4, minimum)
+                self.assertEqual(ids[rows][pos].tolist(), expected)
+
     def test_minimum_is_not_a_cap_or_extra_budget(self):
         ids = np.array([6, 2, 5, 1, 3, 4])
         for masked, expected in (([], [1, 2, 3, 4]), ([6], [1, 2, 3, 6]),
@@ -80,7 +89,7 @@ class Ranking(unittest.TestCase):
 
 class Replay(unittest.TestCase):
     def test_feedback_never_fits_hidden_pending_or_unchecked_values(self):
-        # Equal scores keep the first ten of 12 per day. Day 0 + 4 is not ready on day 4.
+        # Day 0 + 4 is not ready on day 4. Each day starts with one masked measurement.
         days = np.repeat(lab.DAYS, 12)
         x = np.zeros((len(days), 7))
         mask = np.arange(len(days)) % 12 == 0
@@ -88,7 +97,15 @@ class Replay(unittest.TestCase):
         y = np.zeros(len(days), int)
         y[10:] = 2
         initial = (np.full((2, 7), 3.), np.array([1, 2]))
-        with patch.object(lab, "score", return_value=(np.full(12, .5), None)), \
+        expected = np.zeros((12, 7))
+        expected[0, 5] = 3.
+
+        def score_visible(model, features):
+            # Check the actual predict input, independently of the stored input digest.
+            np.testing.assert_array_equal(features, expected)
+            return features[:, 5] / 3., None
+
+        with patch.object(lab, "score", side_effect=score_visible) as predict, \
                 patch.object(lab, "fit") as fit, patch.object(lab, "model_hash", return_value="model"):
             path = lab.checked_path(42, initial, object(), x, y, days, 4, mask=mask)
             self.assertEqual(fit.call_count, 3)
@@ -103,6 +120,7 @@ class Replay(unittest.TestCase):
             x[mask, 5] = -55
             y[(np.arange(len(days)) % 12 >= 10) | (days >= 12)] = 1
             other = lab.checked_path(42, initial, object(), x, y, days, 4, mask=mask)
+            self.assertEqual(predict.call_count, 2 * len(lab.DAYS))
             for before, after in zip(path, other):
                 for key in ("train", "inputs", "output", "training_ids"):
                     self.assertEqual(before[key], after[key])
@@ -118,9 +136,14 @@ class Replay(unittest.TestCase):
                         counts=burden(np.isin(range(10), ids), np.isin(range(10), outcomes)))
 
         old, new = record([5, 6]), record([1, 2])
-        w = dict(masked_positives=[1, 2], checked=dict(median=old, minimum_two=new))
+        # The all-label path shares ID 2 with the checked path. The median shares none.
+        w = dict(masked_positives=[1, 2], delay_7=record([2, 6]),
+                 checked=dict(median=old, minimum_two=new, delay_7=new))
         runs = [dict(seed=s, windows=[w]) for s in (1, 2)]
-        totals = feedback_summary(runs)["minimum_two"]
+        summary = feedback_summary(runs)
+        lag = summary["delay_7"]
+        self.assertEqual((lag["retained"], lag["gained"], lag["lost"]), (2, 2, 0))
+        totals = summary["minimum_two"]
         self.assertEqual((totals["gained"], totals["lost"], totals["retained"]), (4, 2, 0))
         self.assertEqual(totals["vs_median"]["observed_loss_pp"], 100.)
         self.assertFalse(totals["vs_median"]["within_two_pp"])

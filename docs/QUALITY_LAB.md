@@ -23,7 +23,11 @@ python -B -X utf8 -m scripts.quality_lab --grr examples/crossed.csv --out study-
 
 위 명령은 Windows 명령 프롬프트용이다. 기존 전용 환경이 있으면 그 환경을 활성화해 사용한다. 이전 버전의 JSON은 그대로 보관한다. 점검 이력이 추가된 `triguard.synthetic.v2`는 새 기준 파일이 필요하다. [결측 실험](MISSING_REVIEW.md)과 [지연·결측 실험](JOINT_REVIEW.md)도 공통 소스 해시가 바뀌어 같은 버전에서 기준 파일부터 새로 만들어야 한다.
 
-세 실험의 `--verify`는 중첩된 중복 키, 객체가 아닌 최상위 값, 유한하지 않은 수를 학습 전에 거부한다. 키 순서와 공백은 무관하다. 재실행 결과와 기존 JSON의 전체 내용을 대조하고, `--check-web`을 지정했다면 웹 예시도 확인한다. 검사가 끝나야 같은 디렉터리의 임시 파일을 새 이름으로 확정하고 통과 문구를 출력한다. 실패하면 이미 존재하는 파일은 유지되며, 새 결과 파일이 생기지 않아 같은 출력 이름으로 재시도할 수 있다.
+세 실험의 `--verify`는 재실행 결과와 기존 JSON 전체를 대조한다. **`--check-web`은 `scripts.joint_review`에서만 지원한다.** 이 옵션을 지정하면 결과를 저장하기 전에 공개 웹 예시까지 대조한다. `scripts.quality_lab`과 `scripts.missing_review`에서는 이 옵션을 사용하지 않는다.
+
+- **입력 검사** — 중첩된 중복 키, 객체가 아닌 최상위 값, 유한하지 않은 수를 학습 전에 거부한다. 소수·지수 표기는 실수로 읽고 다시 쓴 십진 값이 원래 값과 같아야 한다. 예를 들어 `0.10`과 `0.1`은 같지만, `1e-400`이 `0.0`으로 바뀌거나 `1.000000000000000001`이 `1.0`으로 반올림되면 거부한다. 부호가 사라지는 정수 `-0`도 거부한다.
+- **비교 기준** — 키 순서와 공백은 무관하다. 정수 `1`과 실수 `1.0`, 실수 `-0.0`과 `0.0`은 구분한다.
+- **저장과 정리** — 대조에 실패하면 새 결과를 만들지 않는다. 기존 파일은 덮어쓰지 않는다. 저장이 완료된 뒤 임시 파일 이름만 지우지 못하면 `REPLAY_CLEANUP_WARNING`과 경로를 남긴다. 이 경우 결과 파일은 유효하며, 경고에 표시된 임시 이름을 지워도 결과 파일은 유지된다. 저장 자체가 실패하면 정리 경고와 별개로 원래 오류를 알리고 통과 문구를 출력하지 않는다.
 
 ## 실험 방법
 
@@ -81,6 +85,14 @@ python -B -X utf8 -m scripts.quality_lab --grr examples/crossed.csv --out study-
 
 각 행은 10만 건 중 500건을 점검한 결과다. 신규 집합에서는 387건을 공통으로 점검했고, 결측 행 점검 수는 14건에서 100건으로 늘었다. 결측 양성 5건을 추가로 포착했지만 7건을 여전히 놓쳤다. 관측 양성 재현율 하락은 두 집합에서 0%p로 기존 탐색 기준인 2%p 이내였다. 신규 시드당 평균 포착 차이는 +0.5건이며 짝지은 부트스트랩 95% 백분위 구간은 +0.1~+0.9건이다. 10개 시드 중 4개에서 늘었고 6개는 같았다. 합성 규칙은 같고 결측 행을 확인하는 비용은 측정하지 않았다. 실제 운영에 적용하거나 다른 결측 패턴에도 효과가 있다고 판단하기엔 근거가 부족하다.
 
-JSON의 `runs`와 `fresh_runs`에 시드별 이력을 구분해 저장한다. `windows[].checked`의 `training_ids`는 초기 학습분을 제외한 추가 행, `pending`은 점검했지만 아직 결과를 못 받은 건수다. `summary.checked`와 `summary.fresh_checked`에서 집계와 시드별 차이를 확인할 수 있다. `retained`·`gained`·`lost`는 지연별로 전체 결과 수신 방식과 비교하고, 결측 최소 2자리는 같은 집합의 중앙값 전체 순위와 비교한다.
+JSON의 `runs`와 `fresh_runs`에 시드별 이력을 구분해 저장한다. `windows[].checked`의 `training_ids`는 초기 학습분을 제외한 추가 행, `pending`은 점검했지만 아직 결과를 못 받은 건수다. `retained`는 공통으로 점검한 행 수, `gained`와 `lost`는 비교 기준에 비해 새로 포착하거나 놓친 양성 수다. 시드와 구간이 같은 명단끼리 비교한다.
+
+| 집계 위치 | 평가 방식 | 비교 기준 |
+|---|---|---|
+| `summary.delay_7` | 전체 결과를 받아 재학습 | 고정 모델의 상위 10건 |
+| `summary.checked.delay_7` | 점검 결과만 받아 재학습 | 같은 7일 지연으로 전체 결과를 받아 재학습 |
+| `summary.checked.minimum_two` 및 `summary.fresh_checked.minimum_two` | 결측 최소 2자리 | 같은 집합에서 점검 결과만 받는 중앙값 전체 순위 |
+
+2일과 14일 지연도 7일과 같은 기준을 적용한다. 예를 들어 `summary.checked.delay_7.retained`는 각 구간의 `checked.delay_7.selected.ids`와 `delay_7.selected.ids`의 교집합 크기를 더한 419건이다.
 
 [FabGuard의 비교 방식](https://github.com/heechan9/fabguard-ai/blob/adc933a2081bd0c3062e55144cd03353aad0d570/docs/CAPTURE_TRANSITIONS_PROTOTYPE.md)과 [수신 지연 실습](https://github.com/heechan9/fabguard-ai/blob/adc933a2081bd0c3062e55144cd03353aad0d570/docs/research/INSPECTION_FEEDBACK.md)에서 착안했다. 제조 원본이나 비공개 코드·모델은 사용하지 않는다.

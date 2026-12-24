@@ -34,7 +34,10 @@ class ReplayFiles(unittest.TestCase):
 
     def test_invalid_input_stops_before_computation(self):
         for raw in ('{"gage":null,"gage":1}', r'{"runs":[{"id":1,"\u0069d":1}]}',
-                    '{"v":NaN}', '{"v":1e999}', 'null', '[]', '{'):
+                    '{"v":NaN}', '{"v":1e999}', 'null', '[]', '{',
+                    '{"v":1e-400}', '{"v":-1e-400}', '{"v":-0}',
+                    '{"v":[0.10000000000000000001]}', '{"v":1.000000000000000001}',
+                    '{"v":9007199254740993.0}', '{"v":1e-9999999999999999999999}'):
             self.prior.write_text(raw, encoding="utf-8")
             for module in (quality_lab, missing_review, joint_review):
                 with self.subTest(raw=raw, module=module.__name__), patch.object(module, "study") as run:
@@ -44,6 +47,13 @@ class ReplayFiles(unittest.TestCase):
                     self.assert_unpublished()
             with self.assertRaises(ValueError):
                 joint_summary.audit(self.prior)
+
+    def test_decimal_value_and_numeric_type_are_preserved(self):
+        self.prior.write_text('{"v":[0.10,1e0,-0.00,5e-324,9007199254740993]}', encoding="utf-8")
+        data = replay_io.read_replay(self.prior)
+        self.assertEqual(replay_io.encoded(data), b'{"v":[0.1,1.0,-0.0,5e-324,9007199254740993]}')
+        with self.assertRaisesRegex(ValueError, "REPLAY_MISMATCH"):
+            replay_io.check_lock({"value": 1}, {"value": 1.0})
 
     def test_prior_schema_requires_new_baseline(self):
         self.prior.write_text('{"schema":"triguard.synthetic.v1"}', encoding="utf-8")
@@ -91,6 +101,36 @@ class ReplayFiles(unittest.TestCase):
         self.assertNotIn("PASS", self.log.getvalue())
         self.assertEqual(self.out.read_bytes(), b"keep me")
         self.assertFalse(list(self.root.glob(".replay-*")))
+
+    def test_cleanup_after_publication_does_not_turn_success_into_failure(self):
+        # Windows rename consumes the temporary name. POSIX link leaves a second name.
+        logs = self.assertNoLogs if os.name == "nt" else self.assertLogs
+        with patch.object(quality_lab, "study", return_value=self.record), \
+                patch.object(Path, "unlink", side_effect=PermissionError("busy")) as unlink, \
+                logs("scripts.replay_io", level="WARNING") as captured:
+            self.invoke(quality_lab)
+        self.assertEqual(replay_io.read_replay(self.out), self.record)
+        self.assertIn("EXACT_REPLAY_PASS", self.log.getvalue())
+        if os.name == "nt":
+            unlink.assert_not_called()
+        else:
+            self.assertIn("REPLAY_CLEANUP_WARNING", captured.output[0])
+            temp, = self.root.glob(".replay-*")
+            self.assertTrue(temp.samefile(self.out))
+            temp.unlink()
+            self.assertEqual(replay_io.read_replay(self.out), self.record)
+
+    def test_cleanup_does_not_hide_the_original_publication_error(self):
+        op = "rename" if os.name == "nt" else "link"
+        with patch.object(quality_lab, "study", return_value=self.record), \
+                patch.object(os, op, side_effect=FileExistsError("other writer")), \
+                patch.object(Path, "unlink", side_effect=PermissionError("busy")), \
+                self.assertLogs("scripts.replay_io", level="WARNING") as captured:
+            with self.assertRaisesRegex(FileExistsError, "other writer"):
+                self.invoke(quality_lab)
+        self.assertIn("REPLAY_CLEANUP_WARNING", captured.output[0])
+        self.assertFalse(self.out.exists())
+        self.assertNotIn("PASS", self.log.getvalue())
 
     def test_gage_only_and_existing_output(self):
         argv = ["lab", "--grr", str(quality_lab.SAMPLE), "--out", str(self.out)]
