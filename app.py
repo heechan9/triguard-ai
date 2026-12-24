@@ -127,7 +127,7 @@ auto_count = sum(1 for v in auto_files_found.values() if v)
 # ─────────────────────────────────────────────
 
 with st.sidebar:
-    mode = st.radio("실행 모드", ["실제 데이터 모드", "시뮬레이션 모드", "점검 우선순위"], index=0,
+    mode = st.radio("실행 모드", ["실제 데이터 모드", "시뮬레이션 모드", "점검 우선순위", "웹 자료 점검"], index=0,
                     label_visibility="collapsed", width="stretch", key="tg_nav")
 
     if mode == "실제 데이터 모드":
@@ -164,10 +164,19 @@ with st.sidebar:
             f_dapa_dom = f_dapa_for = f_dapa_bidders = f_strategic = None
             f_population = None
 
-    if mode != "점검 우선순위":
+    if mode == "웹 자료 점검":
+        st.caption("검토용 조회입니다. 보관 CSV와 지도 점수는 그대로 유지합니다.")
+    elif mode != "점검 우선순위":
         sidebar_guide()
     else:
         st.caption("이전에 받은 결과 CSV 또는 점검 양식을 불러와 회차별 점검 방식을 비교하세요.")
+
+if mode == "웹 자료 점검":
+    from modules.source_panel import source_panel
+
+    heading(mode)
+    source_panel()
+    st.stop()
 
 if mode == "점검 우선순위":
     heading(mode)

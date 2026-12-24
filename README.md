@@ -6,6 +6,8 @@
 
 ## 공개 데모 · 분석 도구
 
+[Streamlit 웹 자료 점검](docs/WEB_SOURCE_REVIEW.md) · 행정안전부 월간 인구표를 보관 CSV와 비교하고, 정책브리핑 보도자료 제목에서 함께 등장한 키워드를 셉니다. 직접 조회하거나 저장한 HTML을 열어 CSV·Excel·JSON으로 결과를 받습니다. 지도와 점수는 유지합니다.
+
 [Streamlit 점검 명단과 CSV 사용법](docs/STREAMLIT_REVIEW.md) · 현재 권역 점수로 명단을 만들거나 [합성 예제](examples/review_queue.csv)와 본인 CSV로 네 가지 배정 방식의 포착·누락·소요 시간을 비교합니다.
 
 [수신 지연과 결측을 함께 비교하기](https://triguard-ai.vercel.app/quality#joint-review) · [실험 방법과 검산](docs/JOINT_REVIEW.md) · 합성 10만 행에서 무작위 점검, 3회 연속 누락, 구간별 시간 한도와 검토 기록을 확인합니다.
