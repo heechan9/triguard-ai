@@ -1,4 +1,7 @@
+import base64
 import copy
+from decimal import ROUND_UP, localcontext
+import hashlib
 import json
 import tempfile
 import unittest
@@ -8,7 +11,23 @@ from scripts.public_release_guard import check_source, pin_links, revision, veri
 from scripts.verify_regional_evidence import ROOT, grade, ranks, reference, verify_bundle, verify_regional_files
 
 
-def write_regional_fixture(root):
+def bind_fixture(root, rev):
+    data = root / 'data'
+    score = hashlib.sha256((data / 'research_scores.json').read_bytes())
+    boundary = hashlib.sha256((data / 'korea_provinces.json').read_bytes())
+    version = {
+        'revision': rev,
+        'researchIntegrity': 'sha256-' + base64.b64encode(score.digest()).decode(),
+        'boundaryIntegrity': 'sha256-' + base64.b64encode(boundary.digest()).decode(),
+    }
+    (root / 'release-version.js').write_text('const ReleaseVersion = Object.freeze('+json.dumps(version)+');')
+    report = json.loads((data / 'validation_report.json').read_bytes())
+    report['revision'] = rev
+    report['research_snapshot']['export_sha256'] = score.hexdigest()
+    (data / 'validation_report.json').write_text(json.dumps(report))
+
+
+def write_regional_fixture(root, rev):
     data = root / 'data'
     data.mkdir(exist_ok=True)
     scores = generate()
@@ -19,6 +38,7 @@ def write_regional_fixture(root):
     }), encoding='utf-8')
     geo = 'korea_provinces.json'
     (data / geo).write_bytes((ROOT / 'public-statistics/data' / geo).read_bytes())
+    bind_fixture(root, rev)
     return scores
 
 
@@ -27,7 +47,8 @@ class RegionalRelease(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.scores = write_regional_fixture(self.root)
+        self.rev = revision(ROOT)
+        self.scores = write_regional_fixture(self.root, self.rev)
         self.data = self.root / 'data'
         (self.data / 'agencies.json').write_text('{}', encoding='utf-8')
         self.path = self.data / 'research_scores.json'
@@ -38,7 +59,11 @@ class RegionalRelease(unittest.TestCase):
     def test_keyed_matching_allows_reordering_and_preserves_ties(self):
         self.scores['regions'].reverse()
         self.write(self.scores)
-        verify_regional_files(self.root)
+        bind_fixture(self.root, self.rev)
+        with localcontext() as ctx:
+            ctx.rounding = ROUND_UP
+            ctx.prec = 4
+            verify_regional_files(self.root, self.rev)
         _, rows = reference()
         order = ranks(rows)
         self.assertEqual([order[k] for k in ('광주전남', '인천', '전북')], [3, 3, 5])
@@ -65,9 +90,10 @@ class RegionalRelease(unittest.TestCase):
             with self.subTest(left=a, right=b):
                 left['지방청'], right['지방청'] = b, a
                 self.write(self.scores)
+                bind_fixture(self.root, self.rev)
                 left['지방청'], right['지방청'] = a, b
                 with self.assertRaisesRegex(ValueError, 'Archive mismatch'):
-                    verify_release(self.root, {}, 'f' * 40)
+                    verify_release(self.root, {}, self.rev)
 
     def test_empty_duplicate_unknown_or_missing_rows(self):
         rows = self.scores['regions']
@@ -75,7 +101,7 @@ class RegionalRelease(unittest.TestCase):
             with self.subTest(count=len(changed)):
                 self.write(dict(self.scores, regions=changed))
                 with self.assertRaisesRegex(ValueError, 'office'):
-                    verify_regional_files(self.root)
+                    verify_regional_files(self.root, self.rev)
 
     def test_weighted_total_grade_and_components_are_independently_checked(self):
         row = self.scores['regions'][0]
@@ -92,7 +118,7 @@ class RegionalRelease(unittest.TestCase):
                 altered['regions'][0].update(change)
                 self.write(altered)
                 with self.assertRaisesRegex(ValueError, message):
-                    verify_regional_files(self.root)
+                    verify_regional_files(self.root, self.rev)
 
     def test_reject_stale_provenance_duplicate_json_keys_or_bad_weights(self):
         for key, value in [('source_sha256', 'a'*64), ('source', 'old.json'),
@@ -100,10 +126,10 @@ class RegionalRelease(unittest.TestCase):
             with self.subTest(key=key):
                 self.write(dict(self.scores, **{key: value}))
                 with self.assertRaisesRegex(ValueError, 'Incorrect'):
-                    verify_regional_files(self.root)
+                    verify_regional_files(self.root, self.rev)
         self.path.write_text('{"regions":[],' + json.dumps(self.scores)[1:], encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'Duplicate JSON key'):
-            verify_regional_files(self.root)
+            verify_regional_files(self.root, self.rev)
 
     def test_reject_stale_report_and_reassigned_boundary_codes(self):
         path = self.data / 'validation_report.json'
@@ -111,15 +137,49 @@ class RegionalRelease(unittest.TestCase):
         doc['research_snapshot']['source_sha256'] = 'b'*64
         path.write_text(json.dumps(doc))
         with self.assertRaisesRegex(ValueError, 'validation report'):
-            verify_regional_files(self.root)
-        write_regional_fixture(self.root)
+            verify_regional_files(self.root, self.rev)
+        write_regional_fixture(self.root, self.rev)
         path = self.data / 'korea_provinces.json'
         geo = json.loads(path.read_bytes())
         a, b = [f['properties'] for f in geo['features'] if f['properties']['code'] in ('33', '35')]
         a['code'], b['code'] = b['code'], a['code']
         path.write_text(json.dumps(geo))
         with self.assertRaisesRegex(ValueError, 'Province codes'):
-            verify_regional_files(self.root)
+            verify_regional_files(self.root, self.rev)
+
+    def test_reject_geometry_exchange_with_names_and_browser_digest_intact(self):
+        path = self.data / 'korea_provinces.json'
+        geo = json.loads(path.read_bytes())
+        a, b = [f for f in geo['features'] if f['properties']['code'] in ('33', '35')]
+        a['geometry'], b['geometry'] = b['geometry'], a['geometry']
+        path.write_text(json.dumps(geo))
+        bind_fixture(self.root, self.rev)
+        with self.assertRaisesRegex(ValueError, 'Boundary geometry'):
+            verify_release(self.root, {}, self.rev)
+
+    def test_reject_previous_report_or_stale_browser_metadata(self):
+        path = self.data / 'validation_report.json'
+        for key in ('revision', 'export_sha256'):
+            with self.subTest(key=key):
+                bind_fixture(self.root, self.rev)
+                doc = json.loads(path.read_bytes())
+                target = doc if key == 'revision' else doc['research_snapshot']
+                target[key] = '0' * len(target[key])
+                path.write_text(json.dumps(doc))
+                with self.assertRaisesRegex(ValueError, 'validation report'):
+                    verify_release(self.root, {}, self.rev)
+        bind_fixture(self.root, self.rev)
+        path = self.root / 'release-version.js'
+        source = path.read_text()
+        for key in ('researchIntegrity', 'boundaryIntegrity', 'revision'):
+            with self.subTest(key=key):
+                index = source.index(f'"{key}": "') + len(f'"{key}": "')
+                if key.endswith('Integrity'):
+                    index += len('sha256-')
+                replacement = '0' if source[index] != '0' else '1'
+                path.write_text(source[:index]+replacement+source[index+1:])
+                with self.assertRaisesRegex(ValueError, 'Incorrect browser'):
+                    verify_release(self.root, {}, self.rev)
 
     def test_manifest_must_match_head_inventory_and_file_bytes(self):
         path = self.data / 'release_manifest.json'
@@ -197,7 +257,7 @@ class ReleaseEvidence(unittest.TestCase):
     def test_pinned_links_and_tampered_export_even_after_hash_rewrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/'data').mkdir();rev='a'*40
-            write_regional_fixture(root)
+            write_regional_fixture(root, rev)
             expected={'datasets':[{'source':'sample.csv','rows':[['서울','1']]}]}
             path=root/'data/agencies.json';path.write_text(json.dumps(expected))
             (root/'app.js').write_text(REPO_URL+'main/data/sample.csv')

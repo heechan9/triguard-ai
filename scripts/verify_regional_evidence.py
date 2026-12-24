@@ -1,16 +1,18 @@
 """Independently check the frozen regional scores and built release, using stdlib only."""
 import argparse
+import base64
 import hashlib
 import json
 import subprocess
 import sys
-from decimal import Decimal
+from decimal import Context, Decimal, ROUND_HALF_EVEN, localcontext
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "web/data/risk_snapshot.json"
 # Reviewed 2026-09-02 archive. Never derive this pin from a build or live calculation.
 ARCHIVE_SHA256 = "a24d11ae5c880a81068c816e141eb1e78f08209de1fa974bb0913e323e36882a"
+BOUNDARY_SHA256 = "be46cf9f312aad87971bbf274cae49e114a464b465129fbd824e5aff9bca58d0"
 COMPONENTS = ("인력Risk", "감염병DC", "물자Risk")
 SCORES = (*COMPONENTS, "통합Risk")
 WEIGHTS = {"인력": Decimal("0.4"), "감염병": Decimal("0.4"), "물자": Decimal("0.2")}
@@ -73,11 +75,12 @@ def indexed_scores(rows):
         require(name in OFFICES and name not in result, f"Unknown or duplicate office: {name}")
         for key in SCORES:
             value = row[key]
-            require(type(value) in (int, Decimal) and 0 <= value <= 100,
+            require(type(value) in (int, Decimal) and Decimal(value).is_finite() and 0 <= value <= 100,
                     f"{name}: invalid {key}")
         # This fixed archive can be reproduced exactly at two decimal places.
-        total = (2 * row["인력Risk"] + 2 * row["감염병DC"] + row["물자Risk"]) / Decimal(5)
-        require(total.quantize(Decimal("0.01")) == row["통합Risk"], f"{name}: weighted total")
+        with localcontext(Context(prec=28, rounding=ROUND_HALF_EVEN)):
+            total = (2 * row["인력Risk"] + 2 * row["감염병DC"] + row["물자Risk"]) / Decimal(5)
+            require(total.quantize(Decimal("0.01")) == row["통합Risk"], f"{name}: weighted total")
         require(grade(row["통합Risk"]) == row["위험등급"], f"{name}: grade")
         result[name] = row
     require(result.keys() == OFFICES, f"Missing offices: {sorted(OFFICES - result.keys())}")
@@ -105,10 +108,11 @@ def ranks(rows):
             for name, row in rows.items()}
 
 
-def verify_regional_files(output):
+def verify_regional_files(output, rev):
     timestamp, expected = reference()
     data = output / "data"
-    public = decode((data / "research_scores.json").read_bytes())
+    score_bytes = (data / "research_scores.json").read_bytes()
+    public = decode(score_bytes)
     require(public["source"] == SOURCE and public["source_sha256"] == ARCHIVE_SHA256,
             "Incorrect archive source or hash")
     require(public["generated_at"] == timestamp, "Incorrect archive timestamp")
@@ -119,19 +123,33 @@ def verify_regional_files(output):
             require(actual[name][key] == row[key], f"Archive mismatch: {name} {key}")
     report = decode((data / "validation_report.json").read_bytes())
     evidence = report["research_snapshot"]
-    require(report["status"] == "passed" and evidence["source_sha256"] == ARCHIVE_SHA256
+    score_hash = hashlib.sha256(score_bytes)
+    require(report["status"] == "passed" and report["revision"] == rev
+            and evidence["source_sha256"] == ARCHIVE_SHA256
+            and evidence["export_sha256"] == score_hash.hexdigest()
             and evidence["rows"] == len(expected), "Incorrect validation report")
-    features = decode((data / "korea_provinces.json").read_bytes())["features"]
+    geo_bytes = (data / "korea_provinces.json").read_bytes()
+    features = decode(geo_bytes)["features"]
     names = [(f["properties"]["code"], f["properties"]["name"]) for f in features]
     require(sorted(names) == sorted((k, v[0]) for k, v in PROVINCES.items()),
             "Province codes or names differ from the reference")
+    require(hashlib.sha256(geo_bytes).hexdigest() == BOUNDARY_SHA256, "Boundary geometry changed")
+    # Parse the generated constant as data. Never execute a candidate release.
+    script = (output / "release-version.js").read_text(encoding="utf-8").strip()
+    prefix = "const ReleaseVersion = Object.freeze("
+    require(script.startswith(prefix) and script.endswith(");"), "Malformed release version")
+    version = decode(script[len(prefix):-2])
+    require(version["revision"] == rev, "Incorrect browser revision")
+    for key, raw in (("researchIntegrity", score_bytes), ("boundaryIntegrity", geo_bytes)):
+        digest = base64.b64encode(hashlib.sha256(raw).digest()).decode("ascii")
+        require(version[key] == "sha256-" + digest, f"Incorrect browser integrity: {key}")
 
 
 def verify_bundle(output):
-    verify_regional_files(output)
     manifest = decode((output / "data/release_manifest.json").read_bytes())
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     require(manifest["revision"] == head, "Stale release revision")
+    verify_regional_files(output, head)
     entries = manifest["files"]
     paths = {p.relative_to(output).as_posix(): p for p in output.rglob("*") if p.is_file()}
     paths.pop("data/release_manifest.json")

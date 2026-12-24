@@ -246,21 +246,59 @@ class PublicBrief(unittest.TestCase):
         page.go_back()
         expect(page.locator('#reportPreview')).to_be_visible()
 
-    def test_unknown_or_swapped_map_code_fails_before_selection_and_recovers(self):
+    def test_stale_validation_report_is_withheld_until_retry(self):
         page = self.page
-        for bad_code in ['99','21']:
-            geo = json.loads((DIST/'data/korea_provinces.json').read_text(encoding='utf-8'))
+        doc = json.loads((DIST/'data/validation_report.json').read_bytes())
+        doc['revision'] = '0'*40
+        page.route('**/data/validation_report.json', lambda r: r.fulfill(json=doc), times=1)
+        page.goto(URL)
+        expect(page.locator('#validationSummary')).to_contain_text('확인할 수 없습니다')
+        expect(page.locator('#validationTrace')).not_to_contain_text('배포 전 검사 통과')
+        page.locator('#validationRetry').click()
+        expect(page.locator('#validationSummary')).to_contain_text('원자료 대조 완료')
+
+    def serve_fixture(self, filename, integrity_key, document):
+        # Provide a matching version so this test still exercises the semantic
+        # checks *after* fetch integrity succeeds. A reload restores real files.
+        raw = json.dumps(document).encode()
+        script = (DIST/'release-version.js').read_text(encoding='utf-8')
+        version = json.loads(script.split('Object.freeze(', 1)[1].split(');')[0])
+        version[integrity_key] = 'sha256-' + base64.b64encode(hashlib.sha256(raw).digest()).decode()
+        self.page.route('**/release-version.js', lambda r: r.fulfill(
+            content_type='application/javascript', body='const ReleaseVersion = '+json.dumps(version)+';'),
+            times=1)
+        self.page.route('**/data/'+filename, lambda r: r.fulfill(
+            content_type='application/json', body=raw), times=1)
+
+    def test_unknown_or_swapped_map_code_fails_before_selection(self):
+        page = self.page
+        for bad_code in ['99', '21']:
+            geo = json.loads((DIST/'data/korea_provinces.json').read_bytes())
             seoul = next(f for f in geo['features'] if f['properties']['name']=='서울특별시')
             seoul['properties']['code'] = bad_code
-            page.route('**/data/korea_provinces.json',lambda r: r.fulfill(json=geo),times=1)
+            self.serve_fixture('korea_provinces.json', 'boundaryIntegrity', geo)
             page.goto(URL+'?region=서울특별시')
             expect(page.locator('#retry')).to_be_visible()
             expect(page.locator('#province')).to_be_disabled()
             expect(page.locator('#briefReport')).to_be_disabled()
             expect(page.locator('.province')).to_have_count(0)
-            page.locator('#retry').click()
+            page.reload()
             expect(page.locator('#mapLabel')).to_contain_text('서울 지방청')
-            expect(page.locator('.province')).to_have_count(17)
+
+    def test_exchanged_geometries_fail_before_selection_and_retry_recovers(self):
+        page = self.page
+        geo = json.loads((DIST/'data/korea_provinces.json').read_bytes())
+        a, b = [f for f in geo['features'] if f['properties']['code'] in ('33', '35')]
+        a['geometry'], b['geometry'] = b['geometry'], a['geometry']
+        page.route('**/data/korea_provinces.json', lambda r: r.fulfill(json=geo), times=1)
+        page.goto(URL+'?region=충청북도')
+        expect(page.locator('#retry')).to_be_visible()
+        expect(page.locator('#province')).to_be_disabled()
+        expect(page.locator('#briefReport')).to_be_disabled()
+        expect(page.locator('.province')).to_have_count(0)
+        page.locator('#retry').click()
+        expect(page.locator('#mapLabel')).to_contain_text('충북 지방청')
+        expect(page.locator('.province')).to_have_count(17)
 
     def test_equal_contributions_and_tie_at_fourth_position(self):
         archive = json.loads((DIST/'data/research_scores.json').read_text(encoding='utf-8'))
@@ -269,13 +307,7 @@ class PublicBrief(unittest.TestCase):
             value = [50,48,47,46,46,42.994,42.991][index] if index < 7 else 40
             row.update({'인력Risk':value,'감염병DC':value,'물자Risk':value,'통합Risk':value,'위험등급':'주의'})
         page = self.page
-        # This synthetic tie fixture is a separate, internally consistent release.
-        raw = json.dumps(archive).encode()
-        version = {'revision': 'a'*40,
-                   'researchIntegrity': 'sha256-' + base64.b64encode(hashlib.sha256(raw).digest()).decode()}
-        page.route('**/release-version.js', lambda r: r.fulfill(
-            content_type='application/javascript', body='const ReleaseVersion = '+json.dumps(version)+';'))
-        page.route('**/data/research_scores.json', lambda r: r.fulfill(content_type='application/json', body=raw))
+        self.serve_fixture('research_scores.json', 'researchIntegrity', archive)
         page.goto(URL)
         expect(page.locator('#officeList button:visible')).to_have_count(5)
         expect(page.locator('.finding')).to_contain_text('감염병·인력 지표가 통합 점수의 각각 40.0%')
@@ -283,16 +315,16 @@ class PublicBrief(unittest.TestCase):
         self.assertEqual(page.locator('#archiveTable tbody tr td:first-child').all_inner_texts()[:7],
                          ['1','2','3','4','4','6','7'])
 
-    def test_invalid_archive_retry_preserves_selected_province(self):
+    def test_invalid_archive_with_matching_integrity_still_hides_scores(self):
         page = self.page
         archive = json.loads((DIST/'data/research_scores.json').read_text(encoding='utf-8'))
         archive['regions'][0]['통합Risk'] = None
-        page.route('**/data/research_scores.json',lambda r: r.fulfill(json=archive),times=1)
+        self.serve_fixture('research_scores.json', 'researchIntegrity', archive)
         page.goto(URL)
         expect(page.locator('#scoreRetry')).to_be_visible()
         expect(page.locator('.donut')).to_have_count(0)
         page.locator('#province').select_option('제주특별자치도')
-        page.locator('#scoreRetry').click()
+        page.reload()
         expect(page.locator('#mapLabel')).to_contain_text('점검 2순위')
         expect(page.locator('.donut strong')).to_have_text('43.34')
         expect(page.locator('#scoreRetry')).to_be_hidden()

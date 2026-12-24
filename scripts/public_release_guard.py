@@ -87,7 +87,7 @@ def verify_release(output, agencies, rev):
     if actual != expected:
         raise ValueError('Release agency data differs from canonical export')
     # A new manifest must never legitimize a score paired with the wrong office.
-    verify_regional_files(output)
+    verify_regional_files(output, rev)
     for path in output.rglob('*'):
         if path.is_file() and path.suffix in {'.js','.html','.json'} and REPO_URL+'main/' in path.read_text():
             raise ValueError(f'Mutable source link in {path.name}')
