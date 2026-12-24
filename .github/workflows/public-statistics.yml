@@ -94,6 +94,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r quality/requirements-lab.txt
+      - run: python -B -m unittest discover -s tests -p 'test_replay_io.py' -v
       - run: python -B -m unittest discover -s tests -p 'test_quality_lab.py' -v
       - run: python -B -m scripts.quality_lab --grr examples/crossed.csv --out gage-win.json
       - run: python -B -m scripts.quality_lab --out win-first.json

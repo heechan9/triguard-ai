@@ -17,6 +17,21 @@ def rank_ids(ids, scores, k):
     return np.lexsort((ids, -scores.astype(float)))[:k]
 
 
+def rank_with_minimum(ids, scores, mask, k, minimum):
+    """Guarantee a floor, never a ceiling. Backfill any shortage in global rank order."""
+    mask = np.asarray(mask)
+    if (mask.shape != np.shape(ids) or mask.dtype.kind != "b" or type(k) is not int
+            or type(minimum) is not int or not 0 <= minimum <= k or not 1 <= k <= len(ids)):
+        raise ValueError("Check the missing mask, budget and minimum.")
+    order = rank_ids(ids, scores, len(ids))
+    reserved = order[mask[order]][:minimum]
+    chosen = np.zeros(len(order), dtype=bool)
+    chosen[reserved] = True
+    free = order[~chosen[order]]
+    chosen[free[:k - len(reserved)]] = True
+    return order[chosen[order]]
+
+
 def selection(ids, scores, truth, k):
     order = rank_ids(ids, scores, k)
     ids, scores, truth = map(np.asarray, (ids, scores, truth))
@@ -70,6 +85,45 @@ def paired_interval(left, right, draws=2000, seed=810):
     samples = np.random.default_rng(seed).choice(delta, (draws, len(delta)), replace=True)
     lo, hi = np.percentile(samples.mean(axis=1), [2.5, 97.5])
     return dict(n=len(delta), draws=draws, mean=float(delta.mean()), low=float(lo), high=float(hi))
+
+
+def feedback_summary(runs):
+    """Compare policies within a seed and window, never by pooling row IDs across seeds."""
+    windows = [w for r in runs for w in r["windows"]]
+    totals = {}
+    for name in windows[0]["checked"]:
+        rows = [w["checked"][name] for w in windows]
+        total = combined([r["counts"] for r in rows])
+        if name in ("median", "minimum_two"):
+            total["masked_selected"] = sum(len(r["masked_selected"]) for r in rows)
+            total["masked_positives"] = sum(len(w["masked_positives"]) for w in windows)
+            total["masked_hits"] = sum(len(set(r["masked_selected"]) & set(r["selected"]["hits"]))
+                                       for r in rows)
+            total["observed_positives"] = total["positives"] - total["masked_positives"]
+            total["observed_hits"] = total["tp"] - total["masked_hits"]
+        if name != "median":
+            # Compare complete inputs to all-label retraining at the same lag.
+            # Compare the two masked policies to each other, both with checked labels only.
+            refs = [w["checked"]["median"] if name == "minimum_two" else w[name] for w in windows]
+            changes = [change(ref["selected"], row["selected"]) for ref, row in zip(refs, rows)]
+            total.update(retained=sum(c["retained"] for c in changes),
+                         gained=sum(len(c["gained"]) for c in changes),
+                         lost=sum(len(c["lost"]) for c in changes))
+        totals[name] = total
+
+    def by_seed(policy):
+        return {r["seed"]: sum(w["checked"][policy]["counts"]["tp"] for w in r["windows"])
+                for r in runs}
+
+    baseline, candidate = by_seed("median"), by_seed("minimum_two")
+    pair = paired_interval(baseline, candidate)
+    pair["seed_deltas"] = {str(s): candidate[s] - baseline[s] for s in baseline}
+    n = totals["median"]["observed_positives"]
+    lost = totals["median"]["observed_hits"] - totals["minimum_two"]["observed_hits"]
+    pair["observed_loss_pp"] = 100 * lost / n if n else None
+    pair["within_two_pp"] = 100 * lost <= 2 * n if n else None
+    totals["minimum_two"]["vs_median"] = pair
+    return totals
 
 
 def gage_rr(rows):
