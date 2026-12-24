@@ -2,15 +2,15 @@
 import argparse
 from hashlib import sha256
 from importlib.metadata import version
-import json
 from pathlib import Path
 
 import numpy as np
 
 from modules.ml_engine import _simulation
 from scripts.missing_review import COLUMN, WINDOW, allocate, sources_now, visible_scores
-from scripts.quality_lab import DAYS, DELAYS, K, ROOT, admitted, check_lock, digest, encoded, fit, model_hash, score
+from scripts.quality_lab import DAYS, DELAYS, K, ROOT, admitted, digest, fit, model_hash, score
 from scripts.quality_metrics import rank_ids
+from scripts.replay_io import publish, read_replay
 from scripts.validate_grades import _quota
 
 SEEDS = tuple(range(300, 310))
@@ -146,18 +146,17 @@ def main():
     args = parser.parse_args()
     if args.out.exists():
         parser.error('Use a new output file.')
-    prior = json.loads(args.verify.read_bytes()) if args.verify else None
+    prior = read_replay(args.verify) if args.verify is not None else None
     result = study()
-    if args.verify:
-        check_lock(result, prior)
-        print('JOINT_REPLAY_PASS')
     if args.check_web:
         from scripts.joint_summary import web_bytes
         if (ROOT/'public-statistics/joint-data.js').read_bytes().replace(b'\r\n', b'\n') != web_bytes(result):
             raise ValueError('Public examples differ from this run.')
+    publish(args.out, result, prior)
+    if args.verify is not None:
+        print('JOINT_REPLAY_PASS')
+    if args.check_web:
         print('JOINT_WEB_PASS')
-    with args.out.open('xb') as f:
-        f.write(encoded(result) + b'\n')
 
 
 if __name__ == '__main__':

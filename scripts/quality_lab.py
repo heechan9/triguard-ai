@@ -12,24 +12,25 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import MinMaxScaler
 
 from modules.ml_engine import _classifier, _simulation
-from scripts.quality_metrics import (burden, change, combined, paired_interval, read_study,
-                                     selection)
+from scripts.quality_metrics import (burden, change, combined, feedback_summary, paired_interval,
+                                     rank_with_minimum, read_study, selection)
+from scripts.replay_io import check_lock, encoded, publish, read_replay
 from scripts.validate_grades import _quota
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "examples" / "crossed.csv"
 SEEDS = tuple(range(42, 52))
+FRESH = tuple(range(400, 410))
+SCHEMA = "triguard.synthetic.v2"
 K = 10
 DAYS = (0, 4, 8, 12, 16)
 DELAYS = (2, 7, 14)
+MASKED_DELAY = 7
+MINIMUM = 2
 SOURCES = ("modules/ml_engine.py", "modules/risk_engine.py", "modules/preprocess.py",
            "modules/upload_security.py", "scripts/validate_grades.py",
-           "scripts/quality_metrics.py", "scripts/quality_lab.py", "examples/crossed.csv")
-
-
-def encoded(value):
-    return json.dumps(value, allow_nan=False, sort_keys=True, ensure_ascii=False,
-                      separators=(",", ":")).encode("utf-8")
+           "scripts/quality_metrics.py", "scripts/quality_lab.py", "scripts/replay_io.py",
+           "examples/crossed.csv")
 
 
 def digest(*arrays):
@@ -81,27 +82,83 @@ def window(scores, truth, ids, k):
     return {"selected": selected, "counts": stats}
 
 
-def one_seed(seed):
+def checked_path(seed, initial, candidate, x, y, days, delay, *, mask=None, minimum=0):
+    """One policy, one review history. Only returned outcomes from its own picks enter fit."""
+    tx, ty = initial
+    if mask is None:
+        if minimum:
+            raise ValueError("A minimum requires a missing mask.")
+        mask = np.zeros(len(x), dtype=bool)
+    else:
+        if mask.shape != (len(x),) or mask.dtype.kind != "b":
+            raise ValueError("Expected one missing flag per row.")
+        # Receipt of an outcome never restores the missing feature, including at refit.
+        x = x.copy()
+        x[mask, 5] = np.median(tx[:, 5])
+    reviewed, records = [], []
+    for today in DAYS:
+        ids = np.flatnonzero(days == today)
+        past = np.asarray(sorted(reviewed), dtype=np.intp)
+        ready = past[admitted(days[past], today, delay)]
+        train = np.concatenate((tx, x[ready]))
+        target = np.concatenate((ty, y[ready]))
+        model = fit(train, target, seed) if ready.size else candidate
+        values, _ = score(model, x[ids])
+        pos = rank_with_minimum(ids, values, mask[ids], K, minimum)
+        chosen = ids[pos]
+        reviewed.extend(chosen.tolist())
+        # Outcomes for this cohort are used only for retrospective evaluation.
+        selected = dict(ids=chosen.tolist(), hits=chosen[y[chosen] == 2].tolist())
+        records.append(dict(day=today, delay=delay, training_ids=ready.tolist(),
+                            pending=int(past.size - ready.size), train=digest(train, target),
+                            model=model_hash(model), inputs=digest(x[ids], mask[ids]),
+                            output=digest(values), selected=selected,
+                            masked_selected=chosen[mask[chosen]].tolist(),
+                            counts=burden(np.isin(ids, chosen), y[ids] == 2)))
+    return records
+
+
+def feedback_windows(seed, initial, candidate, x, y, days, mask, *, masked_only):
+    inputs = (seed, initial, candidate, x, y, days)
+    paths = {} if masked_only else {
+        f"delay_{lag}": checked_path(*inputs, lag) for lag in DELAYS}
+    paths["median"] = checked_path(*inputs, MASKED_DELAY, mask=mask)
+    paths["minimum_two"] = checked_path(*inputs, MASKED_DELAY, mask=mask, minimum=MINIMUM)
+    return [dict(day=day, positives=np.flatnonzero((days == day) & (y == 2)).tolist(),
+                 masked_ids=np.flatnonzero((days == day) & mask).tolist(),
+                 masked_positives=np.flatnonzero((days == day) & mask & (y == 2)).tolist(),
+                 checked={key: rows[i] for key, rows in paths.items()})
+            for i, day in enumerate(DAYS)]
+
+
+def one_seed(seed, *, masked_only=False):
     development, natural, _ = np.random.SeedSequence(seed).spawn(3)
-    original = _simulation(300, seed)
     train_x, train_y = _quota(100, development)
     x, y = _simulation(10_000, natural)
-    truth = y == 2
-    reference = fit(*original, seed)
     candidate = fit(train_x, train_y, seed)
-    ref_pred = reference.predict(x)
-    scores, flags = score(candidate, x)
     # A common mask and perturbation for all comparisons, independent of labels.
     rng = np.random.default_rng([seed, 951])
     absent = rng.random(len(x)) < .20
+    days = np.repeat(DAYS, len(x) // len(DAYS))
+    cohorts = feedback_windows(seed, (train_x, train_y), candidate, x, y, days, absent,
+                               masked_only=masked_only)
+    run = dict(seed=seed, quota_training=digest(train_x, train_y), evaluation=digest(x, y),
+               quota_model=model_hash(candidate), windows=cohorts)
+    if masked_only:
+        return run
+
+    original = _simulation(300, seed)
+    truth = y == 2
+    reference = fit(*original, seed)
+    ref_pred = reference.predict(x)
+    scores, flags = score(candidate, x)
     masked = x.copy()
     masked[absent, 5] = np.median(train_x[:, 5])
     noisy = np.clip(x + rng.uniform(-1, 1, x.shape), 0, 100)
     missing_scores, _ = score(candidate, masked)
     noisy_scores, _ = score(candidate, noisy)
-    days = np.repeat(DAYS, len(x) // len(DAYS))
-    cohorts = []
-    for today in DAYS:
+    for cohort in cohorts:
+        today = cohort["day"]
         ids = np.flatnonzero(days == today)
         actual = truth[ids]
         base = window(scores[ids], actual, ids, K)
@@ -133,12 +190,13 @@ def one_seed(seed):
             alternatives["delay_" + str(delay)] = dict(
                 result, available=n, pending=int((days < today).sum()) - n,
                 change=change(base["selected"], result["selected"]))
-        cohorts.append(dict(day=today, masked_rows=int(absent[ids].sum()), fixed=base, **alternatives))
-    return dict(seed=seed, reference=burden(ref_pred == 2, truth), candidate=burden(flags, truth),
-                original_training=digest(*original), quota_training=digest(train_x, train_y),
-                evaluation=digest(x, y), original_model=model_hash(reference),
-                quota_model=model_hash(candidate), predictions=digest(ref_pred, scores, flags),
-                perturbed=digest(masked, missing_scores, noisy, noisy_scores), windows=cohorts)
+        cohort.update(masked_rows=int(absent[ids].sum()), fixed=base,
+                      argmax_ids=ids[flags[ids]].tolist(), **alternatives)
+    run.update(reference=burden(ref_pred == 2, truth), candidate=burden(flags, truth),
+               original_training=digest(*original), original_model=model_hash(reference),
+               predictions=digest(ref_pred, scores, flags),
+               perturbed=digest(masked, missing_scores, noisy, noisy_scores))
+    return run
 
 
 def summarize(runs):
@@ -156,6 +214,11 @@ def summarize(runs):
                          gained=sum(len(r["change"]["gained"]) for r in records),
                          lost=sum(len(r["change"]["lost"]) for r in records))
         results[key] = total
+    pairs = [(set(w["argmax_ids"]), set(w["matched"]["selected"]["ids"]))
+             for r in runs for w in r["windows"]]
+    results["matched"].update(retained=sum(len(a & b) for a, b in pairs),
+                              different_windows=sum(a != b for a, b in pairs))
+    results["checked"] = feedback_summary(runs)
     for name in ("tp", "fp"):
         left = {r["seed"]: r["candidate"][name] for r in runs}
         right = {r["seed"]: sum(w["fixed"]["counts"][name] for w in r["windows"])
@@ -170,25 +233,28 @@ def sources_digest():
             for p in SOURCES}
 
 
-def study(seeds=SEEDS):
+def study(seeds=SEEDS, fresh=FRESH):
     sources = sources_digest()
+    if len(set(seeds) | set(fresh)) != len(seeds) + len(fresh):
+        raise ValueError("Expected disjoint, unique seeds.")
     runs = []
     for seed in seeds:
         runs.append(one_seed(seed))
         print("Completed synthetic seed", seed, flush=True)
+    confirmation = []
+    for seed in fresh:
+        confirmation.append(one_seed(seed, masked_only=True))
+        print("Completed masked feedback seed", seed, flush=True)
     versions = {n: version(n) for n in ("numpy", "scipy", "pandas", "scikit-learn",
                                        "joblib", "threadpoolctl", "chardet")}
+    summary = summarize(runs)
+    summary["fresh_checked"] = feedback_summary(confirmation)
+    report = dict(schema=SCHEMA, scope="synthetic_only", k=K, days=list(DAYS),
+                  masked_delay=MASKED_DELAY, minimum=MINIMUM, versions=versions, sources=sources,
+                  runs=runs, fresh_runs=confirmation, summary=summary, gage=read_study(SAMPLE))
     if sources_digest() != sources:
         raise ValueError("Source changed during study.")
-    return dict(schema="triguard.synthetic.v1", scope="synthetic_only", k=K, days=list(DAYS),
-                versions=versions, sources=sources, runs=runs, summary=summarize(runs),
-                gage=read_study(SAMPLE))
-
-
-def check_lock(current, previous):
-    """Require the complete, fresh replay. No tolerance-based upgrade to an exact match."""
-    if encoded(current) != encoded(previous):
-        raise ValueError("REPLAY_MISMATCH: compare sources, packages, model, input and output hashes.")
+    return report
 
 
 def main():
@@ -202,17 +268,18 @@ def main():
         parser.error("Output file already exists.")
     prior = None
     if args.verify is not None:
-        prior = json.loads(args.verify.read_text(encoding="utf-8"))
+        prior = read_replay(args.verify)
+        if prior.get("schema") != SCHEMA:
+            raise ValueError(f"REPLAY_MISMATCH: expected {SCHEMA}. Generate a new baseline.")
     if args.grr is not None:
         result = {"scope": "local_grr_only", "gage": read_study(args.grr)}
     else:
         result = study()
-    with args.out.open("xb") as f:
-        f.write(encoded(result) + b"\n")
-    print(platform.platform(), sys.version.split()[0], sha256(encoded(result)).hexdigest())
-    print(json.dumps(result.get("summary", result["gage"]), ensure_ascii=False, indent=2))
+    summary = result["summary"] if "summary" in result else result["gage"]
+    payload = publish(args.out, result, prior)
+    print(platform.platform(), sys.version.split()[0], sha256(payload).hexdigest())
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
     if args.verify is not None:
-        check_lock(result, prior)
         print("EXACT_REPLAY_PASS")
 
 

@@ -5,6 +5,8 @@ from math import comb
 from pathlib import Path
 import sys
 
+from scripts.replay_io import read_replay, strict_object
+
 POLICIES = ('median', 'two', 'four', 'sample')
 PRICES = (10, 12, 14)
 LAGS, RATES = ('2', '7', '14'), ('5', '20', '40')
@@ -177,15 +179,9 @@ def web_bytes(result):
     return ('const JointData = '+json.dumps(public, sort_keys=True, separators=(',',':'))+';\n').encode()
 
 
-def strict_object(pairs):
-    obj = dict(pairs)
-    require(len(obj) == len(pairs), "Duplicate field")
-    return obj
-
-
 def audit(path):
     from scripts.review_controls import examples
-    data = json.loads(Path(path).read_bytes(), object_pairs_hook=strict_object)
+    data = read_replay(path)
     require(data['schema']=='triguard.joint.v1' and data['scope']=='synthetic_only', 'Wrong study')
     canonical = lambda item: json.dumps(item, sort_keys=True, allow_nan=False)
     require(canonical(examples()) == canonical(data['checks']), "Different control cases")

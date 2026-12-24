@@ -4,15 +4,31 @@ from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from scripts import quality_lab as lab
-from scripts.quality_metrics import (burden, change, combined, gage_rr,
-                                     paired_interval, read_study, selection)
+from scripts.quality_metrics import (burden, change, combined, feedback_summary, gage_rr,
+                                     paired_interval, rank_with_minimum, read_study, selection)
 
 
 class Ranking(unittest.TestCase):
+    def test_minimum_is_not_a_cap_or_extra_budget(self):
+        ids = np.array([6, 2, 5, 1, 3, 4])
+        for masked, expected in (([], [1, 2, 3, 4]), ([6], [1, 2, 3, 6]),
+                                 ([5, 6], [1, 2, 5, 6]), ([1, 2, 3], [1, 2, 3, 4]),
+                                 (ids, [1, 2, 3, 4])):
+            for arr in (ids, ids[::-1]):
+                pos = rank_with_minimum(arr, np.full(6, .7), np.isin(arr, masked), 4, 2)
+                self.assertEqual(arr[pos].tolist(), expected)
+        for k, minimum in ((0, 0), (True, 0), (7, 0), (4, 5), (4, -1), (4, False)):
+            with self.assertRaises(ValueError):
+                rank_with_minimum(ids, np.zeros(6), ids > 2, k, minimum)
+        for bad in ([True], [0] * 6):
+            with self.assertRaises(ValueError):
+                rank_with_minimum(ids, np.zeros(6), bad, 4, 2)
+
     def test_boundary_tie_and_permutation(self):
         for i in ([0, 1, 2], [2, 0, 1]):
             s = selection(np.array([1, 2, 3])[i], np.array([.91, .8, .8])[i],
@@ -63,6 +79,59 @@ class Ranking(unittest.TestCase):
 
 
 class Replay(unittest.TestCase):
+    def test_feedback_never_fits_hidden_pending_or_unchecked_values(self):
+        # Equal scores keep the first ten of 12 per day. Day 0 + 4 is not ready on day 4.
+        days = np.repeat(lab.DAYS, 12)
+        x = np.zeros((len(days), 7))
+        mask = np.arange(len(days)) % 12 == 0
+        x[mask, 5] = 999
+        y = np.zeros(len(days), int)
+        y[10:] = 2
+        initial = (np.full((2, 7), 3.), np.array([1, 2]))
+        with patch.object(lab, "score", return_value=(np.full(12, .5), None)), \
+                patch.object(lab, "fit") as fit, patch.object(lab, "model_hash", return_value="model"):
+            path = lab.checked_path(42, initial, object(), x, y, days, 4, mask=mask)
+            self.assertEqual(fit.call_count, 3)
+            self.assertEqual([r["pending"] for r in path], [0, 10, 10, 10, 10])
+            self.assertEqual(path[2]["training_ids"], list(range(10)))
+            train, target, _ = fit.call_args_list[0].args
+            self.assertEqual(target.tolist(), [1, 2] + [0] * 10)
+            self.assertEqual(train[2, 5], 3.)
+            self.assertTrue((x[mask, 5] == 999).all())
+            # Change hidden measurements, all unreviewed outcomes and the final two
+            # cohorts (including pending outcomes). They cannot influence any fit.
+            x[mask, 5] = -55
+            y[(np.arange(len(days)) % 12 >= 10) | (days >= 12)] = 1
+            other = lab.checked_path(42, initial, object(), x, y, days, 4, mask=mask)
+            for before, after in zip(path, other):
+                for key in ("train", "inputs", "output", "training_ids"):
+                    self.assertEqual(before[key], after[key])
+                self.assertEqual(before["selected"]["ids"], after["selected"]["ids"])
+
+    def test_feedback_summary_uses_paired_ids_and_observed_support(self):
+        mask = [1, 2, 3, 4]
+        outcomes = [1, 2, 5]
+
+        def record(ids):
+            return dict(selected=dict(ids=ids, hits=sorted(set(ids) & set(outcomes))),
+                        masked_selected=sorted(set(ids) & set(mask)),
+                        counts=burden(np.isin(range(10), ids), np.isin(range(10), outcomes)))
+
+        old, new = record([5, 6]), record([1, 2])
+        w = dict(masked_positives=[1, 2], checked=dict(median=old, minimum_two=new))
+        runs = [dict(seed=s, windows=[w]) for s in (1, 2)]
+        totals = feedback_summary(runs)["minimum_two"]
+        self.assertEqual((totals["gained"], totals["lost"], totals["retained"]), (4, 2, 0))
+        self.assertEqual(totals["vs_median"]["observed_loss_pp"], 100.)
+        self.assertFalse(totals["vs_median"]["within_two_pp"])
+        mask.append(5)
+        w.update(masked_positives=outcomes, checked=dict(median=record([5, 6]), minimum_two=new))
+        pair = feedback_summary(runs)["minimum_two"]["vs_median"]
+        self.assertIsNone(pair["within_two_pp"])
+        self.assertIsNone(pair["observed_loss_pp"])
+        with self.assertRaisesRegex(ValueError, "disjoint"):
+            lab.study(seeds=(42, 43), fresh=(43, 44))
+
     def test_time_edges(self):
         self.assertFalse(lab.admitted([0], 2, 2)[0])
         self.assertTrue(lab.admitted([0], 3, 2)[0])
@@ -96,6 +165,29 @@ class Replay(unittest.TestCase):
         self.assertEqual(run["candidate"]["positives"], 7)
         for i, row in enumerate(run["windows"]):
             self.assertEqual(row["argmax"]["flagged"], row["matched"]["counts"]["flagged"])
+            self.assertEqual(len(row["argmax_ids"]), row["argmax"]["flagged"])
+            self.assertEqual(set(row["checked"]), {"delay_2", "delay_7", "delay_14", "median", "minimum_two"})
+            for name, record in row["checked"].items():
+                lag = int(name[6:]) if name.startswith("delay_") else 7
+                expected = sorted(k for w in run["windows"] if w["day"] + lag < row["day"]
+                                  for k in w["checked"][name]["selected"]["ids"])
+                self.assertEqual(record["training_ids"], expected)
+                self.assertEqual(record["pending"], 10*i - len(expected))
+                picked = set(record["selected"]["ids"])
+                self.assertEqual(len(picked), 10)
+                self.assertTrue(all(i*2000 <= k < (i+1)*2000 for k in picked))
+                self.assertEqual(set(record["selected"]["hits"]), picked.intersection(row["positives"]))
+                if not expected:
+                    self.assertEqual(record["model"], run["quota_model"])
+                    if name != "minimum_two":
+                        baseline = row["missing" if name == "median" else "fixed"]
+                        self.assertEqual(record["selected"]["ids"], baseline["selected"]["ids"])
+                if name in ("minimum_two", "median"):
+                    masked = picked.intersection(row["masked_ids"])
+                    self.assertEqual(set(record["masked_selected"]), masked)
+                    if name == "minimum_two":
+                        self.assertGreaterEqual(len(masked), min(2, row["masked_rows"]))
+                        self.assertEqual(record["inputs"], row["checked"]["median"]["inputs"])
             for lag in lab.DELAYS:
                 w = row["delay_" + str(lag)]
                 self.assertEqual(w["available"], 2000 * sum(d + lag < row["day"] for d in lab.DAYS))

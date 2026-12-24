@@ -2,15 +2,15 @@
 import argparse
 from hashlib import sha256
 from importlib.metadata import version
-import json
 from pathlib import Path
 
 import numpy as np
 
 from modules.ml_engine import _simulation
-from scripts.quality_lab import (K, ROOT, SEEDS, check_lock, digest, encoded, fit,
+from scripts.quality_lab import (K, ROOT, SEEDS, digest, fit,
                                  model_hash, score, sources_digest)
 from scripts.quality_metrics import burden, change, combined, paired_interval, rank_ids
+from scripts.replay_io import publish, read_replay
 from scripts.validate_grades import _quota
 
 FRESH = tuple(range(100, 120))
@@ -192,10 +192,9 @@ def main():
     args = parser.parse_args()
     if args.out.exists():
         parser.error("Use a new output path.")
-    prior = None if args.verify is None else json.loads(args.verify.read_text(encoding="utf-8"))
+    prior = read_replay(args.verify) if args.verify is not None else None
     result = study()
-    with args.out.open("xb") as f:
-        f.write(encoded(result) + b"\n")
+    publish(args.out, result, prior)
     for group in ("development", "fresh", "followup"):
         for name, panel in result[group]["summaries"].items():
             print(group, name, "support", panel["complete"]["positives"],
@@ -203,7 +202,6 @@ def main():
                   "reserved", panel["reserve"]["tp"], "gained", panel["reserve"]["gained"],
                   "lost", panel["reserve"]["lost"])
     if args.verify is not None:
-        check_lock(result, prior)
         print("MISSING_REPLAY_PASS")
 
 
