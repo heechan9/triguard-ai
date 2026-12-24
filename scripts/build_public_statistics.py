@@ -1,5 +1,7 @@
 """Package only the descriptive statistics surface for public deployment."""
 from pathlib import Path
+import base64
+import hashlib
 import shutil
 import json
 from validate_public_statistics import validate_project
@@ -31,8 +33,10 @@ assert {p.name for p in (output / 'data').iterdir()} == {'statistics.json', 'kor
 print('Built public statistics surface; source validation passed')
 
 rev = revision(ROOT)
-(output/'release-version.js').write_text('const ReleaseVersion = Object.freeze('+json.dumps({'revision':rev})+');\n',encoding='utf-8')
 pin_links(output, rev)
+digest = hashlib.sha256((output/'data/research_scores.json').read_bytes()).digest()
+version = {'revision': rev, 'researchIntegrity': 'sha256-' + base64.b64encode(digest).decode('ascii')}
+(output/'release-version.js').write_text('const ReleaseVersion = Object.freeze('+json.dumps(version)+');\n',encoding='utf-8')
 bundle(output)
 manifest = verify_release(output, agencies, rev)
 (output/'data/release_manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')

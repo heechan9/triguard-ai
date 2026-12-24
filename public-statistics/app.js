@@ -291,7 +291,12 @@ function renderResearch() {
 async function loadResearch() {
   $('#scoreRetry').hidden = true;
   try {
-    const response = await fetch('/data/research_scores.json');
+    // Compare the exact response bytes to this build before rendering or exporting.
+    const integrity = ReleaseVersion.researchIntegrity;
+    if (typeof integrity !== 'string' || !/^sha256-[A-Za-z0-9+/]{43}=$/.test(integrity)) {
+      throw new Error('연구 결과 검증 정보 누락');
+    }
+    const response = await fetch('/data/research_scores.json', {integrity, cache:'no-cache'});
     if (!response.ok) throw new Error('연구 결과 응답 오류');
     const snapshot = await response.json();
     rankedOffices = ResearchBrief.rank(snapshot, offices);

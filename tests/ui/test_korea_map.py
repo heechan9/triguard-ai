@@ -1,5 +1,6 @@
 """Regression checks for boundaries and the distinction between offices and provinces."""
 from io import BytesIO
+from decimal import Decimal
 import json
 import unittest
 
@@ -9,9 +10,31 @@ from modules.korea_map import (BOUNDARIES, FIELDS, annual_counts, boundaries, of
                                outline, previous_scores, source_periods)
 from modules.review_queue import regional_template
 from modules.risk_engine import generate_simulation_data
+from modules.preprocess import SIDO_TO_JIBANG_MAP
+from scripts.export_web_data import build_snapshot
+from scripts.verify_regional_evidence import PROVINCES, SCORES, WEIGHTS, reference
 
 
 class KoreaMap(unittest.TestCase):
+    def test_preprocessing_and_map_match_all_reference_jurisdictions(self):
+        self.assertEqual({short: list(group) for _, short, group in PROVINCES.values()},
+                         SIDO_TO_JIBANG_MAP)
+        places = {p['code']: (p['name'], p['label'], p['offices']) for p in boundaries()}
+        self.assertEqual(places, PROVINCES)
+
+    def test_repository_inputs_still_reproduce_each_archived_office(self):
+        # The default checkout is a regression fixture. Do not apply this
+        # constraint to user uploads, simulation data or changing the exam year.
+        _, expected = reference()
+        result = build_snapshot()
+        self.assertEqual({k: Decimal(str(v)) for k, v in result['weights'].items()}, WEIGHTS)
+        self.assertCountEqual([r['지방청'] for r in result['regions']], expected.keys())
+        for row in result['regions']:
+            name = row['지방청']
+            self.assertEqual(row['위험등급'], expected[name]['위험등급'], name)
+            for field in SCORES:
+                self.assertEqual(Decimal(str(row[field])), expected[name][field], (name, field))
+
     def test_all_districts_islands_rings_and_shared_offices(self):
         places = boundaries()
         self.assertEqual(len(places), 17)
