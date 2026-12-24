@@ -39,22 +39,19 @@ async function loadValidationReport() {
     retry.disabled = false;
   }
 }
-let selected = '서울특별시';
+let selected, selectedOffice;
+let rankedOffices = [];
 const validCount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const count = (v) => validCount(v) ? v.toLocaleString('ko-KR') : '자료 없음';
 const yearRows = () => data.rows.filter((r) => r.year === Number($('#year').value));
 
-function selectRegion(name) {
+function selectRegion(name, preferred = name === selected ? selectedOffice : null) {
+  selectedOffice = ResearchBrief.officeIn(name, preferred, offices);
   selected = name;
   $('#province').value = name;
   const selectedOffices = offices[name] || [];
   const relatedProvinces = Object.keys(offices).filter((province) =>
     offices[province].some((office) => selectedOffices.includes(office)));
-  document.querySelectorAll('.province').forEach((p) => {
-    const active = relatedProvinces.includes(p.dataset.province);
-    p.classList.toggle('selected', active);
-    p.setAttribute('aria-pressed', String(active));
-  });
   const rows = yearRows().filter((r) => selectedOffices.includes(r.office));
   $('#mapDetail').innerHTML = `<p class="eyebrow">SELECTED JURISDICTION</p><h3>${relatedProvinces.map(esc).join(' · ')}</h3><p>선택 지역: ${esc(name)}</p>${relatedProvinces.length > 1 ? '<p>같은 지방청 관할 지역을 함께 표시합니다. 아래 수치는 관할 전체 통계이며 지역별로 중복 합산하지 않습니다.</p>' : ''}<p>${esc($('#year').value)}년 · 지방청 관할 전체 통계 · 단위: 명</p>` +
     (rows.length ? rows.map((r) => `<section class="office-detail"><h4>${esc(r.office)} 지방청</h4><dl>${fields.map((f) => `<div><dt>${esc(f)}</dt><dd>${count(r.values[f])}</dd></div>`).join('')}</dl></section>`).join('') : '<p>이 연도의 해당 지방청 자료가 없습니다.</p>');
@@ -87,34 +84,6 @@ function renderDataGuide(name, selectedOffices, relatedProvinces, rows) {
   $('#dataGuide').hidden = false;
 }
 
-function drawMap(geo) {
-  const polygons = (g) => g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
-  const pairs = geo.features.flatMap((f) => polygons(f.geometry).flat(2));
-  const bounds = pairs.reduce((b,[x,y]) => [Math.min(b[0],x),Math.max(b[1],x),Math.min(b[2],y),Math.max(b[3],y)], [Infinity,-Infinity,Infinity,-Infinity]);
-  const lonFactor = Math.cos(36 * Math.PI / 180);
-  const scale = Math.min(480 / ((bounds[1]-bounds[0])*lonFactor),580/(bounds[3]-bounds[2]));
-  const xPad = (520-(bounds[1]-bounds[0])*lonFactor*scale)/2;
-  const project = ([x,y]) => [xPad+(x-bounds[0])*lonFactor*scale,600-(y-bounds[2])*scale];
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns,'svg');
-  svg.setAttribute('viewBox','0 0 520 620');
-  svg.setAttribute('role','group');
-  svg.setAttribute('aria-label','시도 선택. Tab 키로 이동하고 Enter 키로 선택하세요.');
-  for (const f of geo.features) {
-    const name = f.properties.name;
-    const p = document.createElementNS(ns,'path');
-    p.setAttribute('d',polygons(f.geometry).map((poly) => poly.map((ring) => ring.map((point,i) => `${i?'L':'M'}${project(point).join(' ')}`).join(' ')+' Z').join(' ')).join(' '));
-    p.setAttribute('class','province'); p.setAttribute('fill-rule','evenodd');
-    p.dataset.province = name; p.setAttribute('tabindex','0'); p.setAttribute('role','button');
-    p.setAttribute('aria-label',name+' 공개 통계 보기');
-    const title = document.createElementNS(ns,'title'); title.textContent = name; p.append(title);
-    p.addEventListener('click',() => selectRegion(name));
-    p.addEventListener('keydown',(e) => {if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRegion(name);}});
-    svg.append(p);
-  }
-  $('#publicMap').replaceChildren(svg);
-}
-
 function renderYear() {
   const rows = yearRows();
   $('#statisticsTable').innerHTML = rows.map((r) => `<tr><th scope="row">${esc(r.office)}</th>${fields.map((f) => `<td>${count(r.values[f])}</td>`).join('')}</tr>`).join('');
@@ -132,7 +101,11 @@ async function load() {
     const responses = await Promise.all(['/data/statistics.json','/data/korea_provinces.json'].map((u) => fetch(u)));
     if(responses.some((r) => !r.ok)) throw new Error('자료 응답 오류');
     const [snapshot,geo] = await Promise.all(responses.map((r) => r.json()));
-    if(!snapshot.rows?.length || !geo.features?.length) throw new Error('자료가 비어 있습니다.');
+    const provinces = new Set(geo.features.map(f => f.properties.name));
+    if (!snapshot.rows?.length || provinces.size !== geo.features.length ||
+        provinces.size !== Object.keys(offices).length || !Object.keys(offices).every(p => provinces.has(p))) {
+      throw new Error('통계 또는 지도 관할 오류');
+    }
     data = snapshot;
     $('#year').innerHTML = [...new Set(data.rows.map((r) => r.year))].sort((a,b) => b-a).map((y) => `<option>${y}</option>`).join('');
     $('#province').innerHTML = geo.features.map((f) => `<option>${esc(f.properties.name)}</option>`).join('');
@@ -142,20 +115,25 @@ async function load() {
     $('#sourceLink').href = 'https://github.com/heechan9/triguard-ai/blob/main/data/'+encodeURIComponent(data.source);
     const initial = DashboardState.read(location.search,geo.features.map(f=>f.properties.name),[...new Set(data.rows.map(r=>r.year))].sort((a,b)=>b-a));
     selected=initial.region; $('#year').value=String(initial.year);
-    drawMap(geo); renderYear();
+    selectedOffice = ResearchBrief.officeIn(selected, new URLSearchParams(location.search).get('office'), offices);
+    ResearchMap.draw(geo, name => selectRegion(name));
+    renderYear();
     activateTab(document.getElementById('tab-'+initial.tab));
     loadValidationReport();
-    $('#loadStatus').textContent = '17개 시·도 · 2019–2025년 자료';
+    $('#loadStatus').hidden = true;
+    $('#prepareReport').disabled = $('#briefReport').disabled = false;
   } catch (error) {
     $('#loadStatus').textContent = '자료를 불러오지 못했습니다. 다시 시도해 주세요.';
     $('#mapDetail').textContent = '자료 연결을 확인한 뒤 다시 불러오기를 눌러 주세요.';
     $('#retry').hidden = false;
+    $('#scoreComposition').textContent = '지역을 선택하려면 지도와 통계를 다시 불러오세요.';
     console.error(error);
   }
 }
 $('#year').addEventListener('change',renderYear);
 $('#province').addEventListener('change',(e) => selectRegion(e.target.value));
 $('#retry').addEventListener('click',load);
+BriefView.bind();
 load();
 
 let agencyData = [];
@@ -215,7 +193,8 @@ function renderIntegrated() {
   $('#integratedSummary').innerHTML = `<div class="panel-title"><div><p class="eyebrow">INTEGRATED DATA REVIEW</p><h3>${esc(review.related.join(' · '))} 통합 자료 점검</h3></div><strong>${review.passed} / ${review.checks.length}개 확인</strong></div><p>자료 연결·누락·출처·시점의 확인 항목 수입니다. 공통 기준일과 단위는 확인되지 않았습니다.</p><div class="review-checks">${review.checks.map(c=>`<p><b>${c.ok ? '확인' : '확인 필요'}</b> · ${esc(c.label)}</p>`).join('')}</div>`;
   const sourceLink = d => d ? `<a href="https://github.com/heechan9/triguard-ai/blob/main/data/${encodeURIComponent(d.source)}">원본 CSV 확인</a>` : '';
   const regionLabel = review.related.join(' · ');
-  $('#regionContext').textContent = `현재 선택: ${regionLabel} · 병무청 ${$('#year').value}년 | 모든 탭이 이 권역에 연결됩니다.`;
+  const focus = offices[selected].length > 1 ? ' · 연구 점수 선택 '+selectedOffice+' 지방청' : '';
+  $('#regionContext').textContent = `${regionLabel}${focus} · 병무청 ${$('#year').value}년 · 모든 탭이 이 권역에 연결됩니다.`;
   $('#analysisTitle').textContent = `${regionLabel} · 분석 결과`;
   $('#detailsTitle').textContent = `${regionLabel} · 상세 정보`;
   $('#guideTitle').textContent = `${regionLabel} · 데이터 보완 안내`;
@@ -276,7 +255,9 @@ document.addEventListener('click', event => {
 });
 
 function renderResearch() {
-  if (!researchScores || !data) return;
+  if (!data) return;
+  BriefView.update();
+  if (!researchScores) return;
   renderPublicContext();
   const rows = researchScores.regions.filter(r=>(offices[selected] || []).includes(r.지방청));
   const date = researchScores.generated_at.slice(0,10);
@@ -296,10 +277,14 @@ async function loadResearch() {
     const response = await fetch('/data/research_scores.json');
     if (!response.ok) throw new Error('연구 결과 응답 오류');
     const snapshot = await response.json();
-    if (snapshot.regions?.length !== 14 || snapshot.regions.some(r=>!['인력Risk','감염병DC','물자Risk','통합Risk'].every(k=>typeof r[k]==='number'&&Number.isFinite(r[k])&&r[k]>=0&&r[k]<=100))) throw new Error('연구 결과 형식 오류');
-    researchScores = snapshot; renderResearch();
+    rankedOffices = ResearchBrief.rank(snapshot, offices);
+    researchScores = snapshot;
+    BriefView.populate();
+    renderResearch();
   } catch (e) {
     researchScores = null;
+    rankedOffices = [];
+    BriefView.unavailable();
     renderPublicContext();
     $('#researchScore').innerHTML = '<h3>통합 리스크 스코어</h3><p>기존 연구 결과를 불러오지 못했습니다. 0점으로 대체하지 않습니다.</p>';
     $('#scoreRetry').hidden = false;

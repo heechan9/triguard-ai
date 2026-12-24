@@ -1,7 +1,24 @@
 'use strict';
 (()=>{
-  function shareURL(){return DashboardState.link(location.origin,location.pathname,selected,$('#year').value,document.querySelector('[role="tab"][aria-selected="true"]').id.replace('tab-',''));}
-  window.syncDashboardURL=()=>{if(!data)return;const url=shareURL();history.replaceState(null,'',url);$('#shareURL').value=url;$('#reportPreview').hidden=true;$('#reportPrint').disabled=true;};
+  function focusedOffice() {
+    const group = offices[selected] || [];
+    const choice = $('#briefOffice').value;
+    return group.length > 1 && group.includes(choice) ? choice : null;
+  }
+  function shareURL() {
+    const tab = document.querySelector('[role="tab"][aria-selected="true"]').id.replace('tab-','');
+    return DashboardState.link(location.origin,location.pathname,selected,$('#year').value,tab,focusedOffice());
+  }
+  window.syncDashboardURL = () => {
+    if (!data) return;
+    const url = shareURL();
+    // A copied link opens the regional section. Keep in-page links intact while browsing.
+    history.replaceState(null,'',url.split('#')[0] + (location.hash || ''));
+    if ($('#shareURL').value !== url) $('#shareStatus').textContent = '';
+    $('#shareURL').value = url;
+    $('#reportPreview').hidden = true;
+    $('#reportPrint').disabled = true;
+  };
   $('#copyShare').addEventListener('click',async()=>{if(!data)return;const url=shareURL();$('#shareURL').value=url;try{await navigator.clipboard.writeText(url);$('#shareStatus').textContent='현재 지역·연도·탭 링크를 복사했습니다.';}catch{ $('#shareURL').focus();$('#shareURL').select();$('#shareStatus').textContent='아래 링크를 직접 복사하세요.';}});
   function prepareReport(){
     if(!data){$('#shareStatus').textContent='통계 자료를 먼저 불러와 주세요.';return false;}
@@ -11,10 +28,15 @@
     const extra=review.extra.filter(d=>d.extra_kind!=='catalog').map(d=>`<h3>${esc(d.source)}</h3><p>${esc(d.note)}</p>${table(['항목',...d.selectedRows.map(r=>r[0])],d.columns.slice(1).map((c,i)=>[c,...d.selectedRows.map(r=>r[i+1]||'자료 없음')]))}` ).join('');
     const health=review.regional&&review.health.length?table(['원본 항목',...review.health.map(r=>r[0])],review.regional.columns.slice(2).map((c,i)=>[c,...review.health.map(r=>r[i+2]||'자료 없음')])):'<p>질병청 지역 자료를 불러오지 못했습니다.</p>';
     const scores=researchScores?.regions.filter(r=>(offices[selected]||[]).includes(r.지방청))||[];
-    $('#reportPreview').innerHTML=`<h1>TriGuard 지역 공개 통계 보고서</h1><p>조회 자료 버전: <code class="source-hash">${esc(ReleaseVersion.revision)}</code></p><p>${esc(review.related.join(' · '))} · 병무청 ${esc($('#year').value)}년</p><p>보고서 생성: ${esc(new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}))} (한국시간)</p><p>자료 조회 링크: <a href="${esc(shareURL())}">${esc(shareURL())}</a></p><h2>병역판정검사 원본 · 명</h2>${table(['항목',...review.rows.map(r=>r.office+' 지방청')],fields.map(f=>[f,...review.rows.map(r=>count(r.values[f]))]))}<h2>보관된 연구 결과</h2><p>${researchScores?'생성일 '+esc(researchScores.generated_at)+' · 고정 결과 · 실제 위험 확률 아님':'연구 결과 미로딩'}</p>${table(['지방청','통합 점수','기존 분류'],scores.map(r=>[r.지방청,r.통합Risk,r.위험등급]))}<p>현재 연결 자료로 다시 계산한 점수가 아닙니다. 생성 당시 입력 파일별 해시가 기록되지 않아 현재 자료와의 동일성은 미확인입니다.</p><h2>행안부·병무청 추가 자료</h2>${extra}<h2>질병청 지역 자료</h2><p>열별 질병명·단위·기간 미확인. 서로 다른 열을 합산하지 않습니다.</p>${health}<h2>국내조달 대표업체 소재지별 기록</h2>${table(['지역','원본 전체 기간 기록 수'],review.supplierRows.map(r=>[r.region,r.count]))}<p>납품 지역·고유 계약 수가 아닙니다. 국외 계약·입찰 참여와 무역안보관리원 품목 목록은 전국 공통 자료입니다.</p><h2>자료 보완 및 출처</h2><p>기관 자료 ${agencyData.length}/11종 로드. 기관별 기간은 독립적입니다. 빈 셀과 누락 자료는 0이 아닙니다.</p><ul>${review.checks.map(c=>`<li>${c.ok?'확인':'확인 필요'}: ${esc(c.label)}</li>`).join('')}</ul><ul>${[data.source,...agencyData.map(d=>d.source)].map(s=>`<li><a href="${esc(sourceURL(s))}">${esc(s)}</a></li>`).join('')}</ul>`;
+    $('#reportPreview').innerHTML=`<div class="actions report-actions"><button type="button" id="printHere">인쇄 / PDF 저장</button><a href="#brief">권역별 점검 순위로 돌아가기 ↑</a></div>
+      <h1>TriGuard 지역 공개 통계 보고서</h1>
+      ${focusedOffice() ? '<p>선택한 지방청은 '+esc(focusedOffice())+'입니다. 보고서는 관할 지방청을 각각 표시합니다.</p>' : ''}<p>조회 자료 버전: <code class="source-hash">${esc(ReleaseVersion.revision)}</code></p><p>${esc(review.related.join(' · '))} · 병무청 ${esc($('#year').value)}년</p><p>보고서 생성: ${esc(new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}))} (한국시간)</p><p>자료 조회 링크: <a href="${esc(shareURL())}">${esc(shareURL())}</a></p><h2>병역판정검사 원본 · 명</h2>${table(['항목',...review.rows.map(r=>r.office+' 지방청')],fields.map(f=>[f,...review.rows.map(r=>count(r.values[f]))]))}<h2>보관된 연구 결과</h2><p>${researchScores?'생성일 '+esc(researchScores.generated_at)+' · 고정 결과 · 실제 위험 확률 아님':'연구 결과 미로딩'}</p>${table(['지방청','통합 점수','기존 분류'],scores.map(r=>[r.지방청,r.통합Risk,r.위험등급]))}<p>현재 연결 자료로 다시 계산한 점수가 아닙니다. 생성 당시 입력 파일별 해시가 기록되지 않아 현재 자료와의 동일성은 미확인입니다.</p><h2>행안부·병무청 추가 자료</h2>${extra}<h2>질병청 지역 자료</h2><p>열별 질병명·단위·기간 미확인. 서로 다른 열을 합산하지 않습니다.</p>${health}<h2>국내조달 대표업체 소재지별 기록</h2>${table(['지역','원본 전체 기간 기록 수'],review.supplierRows.map(r=>[r.region,r.count]))}<p>납품 지역·고유 계약 수가 아닙니다. 국외 계약·입찰 참여와 무역안보관리원 품목 목록은 전국 공통 자료입니다.</p><h2>자료 보완 및 출처</h2><p>기관 자료 ${agencyData.length}/11종 로드. 기관별 기간은 독립적입니다. 빈 셀과 누락 자료는 0이 아닙니다.</p><ul>${review.checks.map(c=>`<li>${c.ok?'확인':'확인 필요'}: ${esc(c.label)}</li>`).join('')}</ul><ul>${[data.source,...agencyData.map(d=>d.source)].map(s=>`<li><a href="${esc(sourceURL(s))}">${esc(s)}</a></li>`).join('')}</ul>`;
     $('#reportPreview').hidden=false;$('#reportPrint').disabled=false;return true;
   }
-  $('#prepareReport').addEventListener('click',()=>{if(prepareReport())$('#reportPreview').scrollIntoView({block:'start'});});
+  $('#prepareReport').addEventListener('click',()=>{if(prepareReport()) { $('#reportPreview').focus?.({preventScroll:true}); $('#reportPreview').scrollIntoView({block:'start'}); }});
+  $('#reportPreview').addEventListener('click', event => {
+    if (event.target.id === 'printHere') $('#reportPrint').click();
+  });
   $('#reportPrint').addEventListener('click',()=>{if(prepareReport())window.print();});
   async function loadChanges(){
     $('#sourceChangesRetry').hidden=true;
