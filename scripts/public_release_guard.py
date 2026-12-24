@@ -5,6 +5,11 @@ import re
 import subprocess
 from pathlib import Path
 
+if __package__:
+    from .verify_regional_evidence import verify_regional_files
+else:
+    from verify_regional_evidence import verify_regional_files
+
 REPO_URL = 'https://github.com/heechan9/triguard-ai/blob/'
 STATIC_SUFFIXES = {'.html', '.css', '.js', '.csv', '.json', '.svg', '.png', '.jpg',
                    '.jpeg', '.ico', '.webp', '.woff', '.woff2'}
@@ -81,6 +86,8 @@ def verify_release(output, agencies, rev):
     actual = json.loads((output/'data/agencies.json').read_text())
     if actual != expected:
         raise ValueError('Release agency data differs from canonical export')
+    # A new manifest must never legitimize a score paired with the wrong office.
+    verify_regional_files(output, rev)
     for path in output.rglob('*'):
         if path.is_file() and path.suffix in {'.js','.html','.json'} and REPO_URL+'main/' in path.read_text():
             raise ValueError(f'Mutable source link in {path.name}')

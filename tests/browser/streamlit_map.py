@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
+from regional_checks import PROVINCES, check_download, ranks, reference
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -67,6 +68,33 @@ class LocalMap(unittest.TestCase):
         self.addCleanup(self.assertEqual, errors, [])
         self.addCleanup(self.assertEqual, blocked, [])
         return page
+
+    def test_all_public_offices_map_layers_ranks_and_download(self):
+        page = self.load(1440)
+        _, rows = reference()
+        order = ranks(rows)
+        leaders = page.locator('.leaders .leader')
+        expect(leaders).to_have_count(len(rows))
+        for name, row in rows.items():
+            leader = page.locator(f'.leader[data-office="{name}"]')
+            expect(leader.locator('i')).to_have_text(f'{order[name]:02d}')
+            expect(leader.locator('b')).to_have_text(format(row['통합Risk'], '.2f'))
+            expect(leader.locator('.status')).to_have_text(row['위험등급'])
+        for label, field in [('통합', '통합Risk'), ('인력', '인력Risk'),
+                             ('감염병', '감염병DC'), ('물자', '물자Risk')]:
+            page.locator('.layers').get_by_role('button', name=label).click()
+            for code, (province, _, group) in PROVINCES.items():
+                with self.subTest(province=province, field=field):
+                    area = page.locator(f'.area[data-code="{code}"]')
+                    values = [format(rows[name][field], '.2f') for name in group]
+                    description = ', '.join(f'{name} {value}' for name, value in zip(group, values))
+                    expect(area).to_have_attribute('aria-label', f'{province} {label} 점수 · {description}')
+                    if label == '통합':
+                        area.press('Enter')
+                        expect(page.locator('.details strong')).to_have_text(values)
+                        expect(page.locator('.details .badge')).to_have_text(
+                            [rows[n]['위험등급'] for n in group])
+        check_download(self, page, page.get_by_text('결과 CSV 다운로드', exact=True), archived=False)
 
     def test_offline_map_and_keyboard(self):
         page = self.load(1440)

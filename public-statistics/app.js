@@ -12,6 +12,13 @@ const offices = {
 let data;
 let researchScores = null;
 let validationReport = null;
+// Check the exact bytes of the selected release before showing the map or scores.
+function fetchVerified(path, integrity) {
+  if (typeof integrity !== 'string' || !/^sha256-[A-Za-z0-9+/]{43}=$/.test(integrity)) {
+    throw new Error('배포 검증 정보 누락');
+  }
+  return fetch(path, {integrity, cache:'no-cache'});
+}
 async function loadValidationReport() {
   const panel = $('#validationSummary');
   const retry = $('#validationRetry');
@@ -21,10 +28,10 @@ async function loadValidationReport() {
   ValidationTrace.render(null, data);
   panel.textContent = '배포 전 검사 근거를 확인하는 중입니다.';
   try {
-    const response = await fetch('/data/validation_report.json');
+    const response = await fetch('/data/validation_report.json', {cache:'no-cache'});
     if (!response.ok) throw new Error('Validation report unavailable');
     const report = await response.json();
-    if (!ValidationTrace.accepts(report, data)) {
+    if (report.revision !== ReleaseVersion.revision || !ValidationTrace.accepts(report, data)) {
       throw new Error('Validation report does not match the displayed source');
     }
     validationReport = report;
@@ -117,7 +124,10 @@ async function load() {
   $('#retry').hidden = true;
   $('#loadStatus').textContent = '통계를 불러오는 중입니다.';
   try {
-    const responses = await Promise.all(['/data/statistics.json','/data/korea_provinces.json'].map((u) => fetch(u)));
+    const responses = await Promise.all([
+      fetch('/data/statistics.json'),
+      fetchVerified('/data/korea_provinces.json', ReleaseVersion.boundaryIntegrity),
+    ]);
     if(responses.some((r) => !r.ok)) throw new Error('자료 응답 오류');
     const [snapshot,geo] = await Promise.all(responses.map((r) => r.json()));
     const provinces = new Set(geo.features.map(f => f.properties.name));
@@ -291,7 +301,7 @@ function renderResearch() {
 async function loadResearch() {
   $('#scoreRetry').hidden = true;
   try {
-    const response = await fetch('/data/research_scores.json');
+    const response = await fetchVerified('/data/research_scores.json', ReleaseVersion.researchIntegrity);
     if (!response.ok) throw new Error('연구 결과 응답 오류');
     const snapshot = await response.json();
     rankedOffices = ResearchBrief.rank(snapshot, offices);

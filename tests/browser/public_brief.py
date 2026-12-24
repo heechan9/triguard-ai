@@ -1,4 +1,7 @@
 """Run against the built Vercel site with every request fulfilled from dist/."""
+import base64
+from decimal import Decimal
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -7,6 +10,7 @@ import unittest
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from regional_checks import PROVINCES, check_download, ranks, reference
 
 
 DIST = Path(__file__).resolve().parents[2] / 'dist'
@@ -42,6 +46,62 @@ class PublicBrief(unittest.TestCase):
             route.abort()
         else:
             route.fulfill(path=target)
+
+    def test_all_archived_scores_contributions_ranks_and_download(self):
+        page = self.page
+        page.goto(URL)
+        _, rows = reference()
+        order = ranks(rows)
+        table = page.locator('#archiveTable tbody tr')
+        expect(table).to_have_count(14)
+        cells = table.evaluate_all("rs => rs.map(r => Array.from(r.cells, c => c.textContent))")
+        self.assertCountEqual([c[1] for c in cells], rows.keys())
+        self.assertEqual([int(c[0]) for c in cells], sorted(order.values()))
+        for rank, name, health, staff, supply, total, grade in cells:
+            row = rows[name]
+            self.assertEqual([rank, total, grade],
+                             [str(order[name]), f"{row['통합Risk']:.2f}", row['위험등급']], name)
+            for displayed, field, weight in [(health, '감염병DC', '.4'), (staff, '인력Risk', '.4'),
+                                             (supply, '물자Risk', '.2')]:
+                self.assertEqual(displayed, format(row[field]*Decimal(weight), '.2f'), (name, field))
+        check_download(self, page, page.locator('#archiveExport'), archived=True)
+
+    def test_each_province_opens_its_offices_and_report(self):
+        page = self.page
+        page.goto(URL)
+        _, rows = reference()
+        order = ranks(rows)
+        expect(page.locator('#officeList button')).to_have_count(14)
+        for code, (province, _, group) in PROVINCES.items():
+            with self.subTest(province=province):
+                shape = page.locator(f'.province[data-code="{code}"]')
+                expect(shape).to_have_attribute('data-province', province)
+                shape.press('Enter')
+                expect(page.locator('#province')).to_have_value(province)
+                expect(page.locator('#briefOffice option')).to_have_text(list(group))
+                for office in group:
+                    if len(group) > 1:
+                        page.locator('#briefOffice').select_option(office)
+                    score = format(rows[office]['통합Risk'], '.2f')
+                    expect(page.locator('#mapLabel strong')).to_have_text(office+' 지방청')
+                    expect(page.locator('#mapLabel span')).to_have_text(f'점검 {order[office]}순위')
+                    expect(page.locator('.donut strong')).to_have_text(score)
+                    selected = page.locator('#officeList [aria-pressed="true"]')
+                    expect(selected.locator('b')).to_have_text(office)
+                    expect(selected.locator('.points')).to_have_text(score+'점')
+                    expect(selected.locator('.position')).to_have_text(f'{order[office]:02d}순위')
+                    page.locator('#briefReport').click()
+                    report = page.locator('#reportBody')
+                    expect(report).to_be_visible()
+                    if len(group) > 1:
+                        expect(report).to_contain_text('선택한 지방청은 '+office+'입니다.')
+                    table = report.locator('table').filter(has=page.get_by_role(
+                        'columnheader', name='통합 점수', exact=True))
+                    expect(table.locator('thead th')).to_have_text(['지방청', '통합 점수', '기존 분류'])
+                    cells = table.locator('tbody tr').evaluate_all(
+                        "rs => rs.map(r => Array.from(r.cells, c => c.textContent))")
+                    self.assertCountEqual([(name, Decimal(value), label) for name, value, label in cells],
+                                          [(n, rows[n]['통합Risk'], rows[n]['위험등급']) for n in group])
 
     def test_office_headers_align_with_names_and_keep_numbers_right_aligned(self):
         page = self.page
@@ -186,21 +246,59 @@ class PublicBrief(unittest.TestCase):
         page.go_back()
         expect(page.locator('#reportPreview')).to_be_visible()
 
-    def test_unknown_or_swapped_map_code_fails_before_selection_and_recovers(self):
+    def test_stale_validation_report_is_withheld_until_retry(self):
         page = self.page
-        for bad_code in ['99','21']:
-            geo = json.loads((DIST/'data/korea_provinces.json').read_text(encoding='utf-8'))
+        doc = json.loads((DIST/'data/validation_report.json').read_bytes())
+        doc['revision'] = '0'*40
+        page.route('**/data/validation_report.json', lambda r: r.fulfill(json=doc), times=1)
+        page.goto(URL)
+        expect(page.locator('#validationSummary')).to_contain_text('확인할 수 없습니다')
+        expect(page.locator('#validationTrace')).not_to_contain_text('배포 전 검사 통과')
+        page.locator('#validationRetry').click()
+        expect(page.locator('#validationSummary')).to_contain_text('원자료 대조 완료')
+
+    def serve_fixture(self, filename, integrity_key, document):
+        # Provide a matching version so this test still exercises the semantic
+        # checks *after* fetch integrity succeeds. A reload restores real files.
+        raw = json.dumps(document).encode()
+        script = (DIST/'release-version.js').read_text(encoding='utf-8')
+        version = json.loads(script.split('Object.freeze(', 1)[1].split(');')[0])
+        version[integrity_key] = 'sha256-' + base64.b64encode(hashlib.sha256(raw).digest()).decode()
+        self.page.route('**/release-version.js', lambda r: r.fulfill(
+            content_type='application/javascript', body='const ReleaseVersion = '+json.dumps(version)+';'),
+            times=1)
+        self.page.route('**/data/'+filename, lambda r: r.fulfill(
+            content_type='application/json', body=raw), times=1)
+
+    def test_unknown_or_swapped_map_code_fails_before_selection(self):
+        page = self.page
+        for bad_code in ['99', '21']:
+            geo = json.loads((DIST/'data/korea_provinces.json').read_bytes())
             seoul = next(f for f in geo['features'] if f['properties']['name']=='서울특별시')
             seoul['properties']['code'] = bad_code
-            page.route('**/data/korea_provinces.json',lambda r: r.fulfill(json=geo),times=1)
+            self.serve_fixture('korea_provinces.json', 'boundaryIntegrity', geo)
             page.goto(URL+'?region=서울특별시')
             expect(page.locator('#retry')).to_be_visible()
             expect(page.locator('#province')).to_be_disabled()
             expect(page.locator('#briefReport')).to_be_disabled()
             expect(page.locator('.province')).to_have_count(0)
-            page.locator('#retry').click()
+            page.reload()
             expect(page.locator('#mapLabel')).to_contain_text('서울 지방청')
-            expect(page.locator('.province')).to_have_count(17)
+
+    def test_exchanged_geometries_fail_before_selection_and_retry_recovers(self):
+        page = self.page
+        geo = json.loads((DIST/'data/korea_provinces.json').read_bytes())
+        a, b = [f for f in geo['features'] if f['properties']['code'] in ('33', '35')]
+        a['geometry'], b['geometry'] = b['geometry'], a['geometry']
+        page.route('**/data/korea_provinces.json', lambda r: r.fulfill(json=geo), times=1)
+        page.goto(URL+'?region=충청북도')
+        expect(page.locator('#retry')).to_be_visible()
+        expect(page.locator('#province')).to_be_disabled()
+        expect(page.locator('#briefReport')).to_be_disabled()
+        expect(page.locator('.province')).to_have_count(0)
+        page.locator('#retry').click()
+        expect(page.locator('#mapLabel')).to_contain_text('충북 지방청')
+        expect(page.locator('.province')).to_have_count(17)
 
     def test_equal_contributions_and_tie_at_fourth_position(self):
         archive = json.loads((DIST/'data/research_scores.json').read_text(encoding='utf-8'))
@@ -209,7 +307,7 @@ class PublicBrief(unittest.TestCase):
             value = [50,48,47,46,46,42.994,42.991][index] if index < 7 else 40
             row.update({'인력Risk':value,'감염병DC':value,'물자Risk':value,'통합Risk':value,'위험등급':'주의'})
         page = self.page
-        page.route('**/data/research_scores.json',lambda r:r.fulfill(json=archive))
+        self.serve_fixture('research_scores.json', 'researchIntegrity', archive)
         page.goto(URL)
         expect(page.locator('#officeList button:visible')).to_have_count(5)
         expect(page.locator('.finding')).to_contain_text('감염병·인력 지표가 통합 점수의 각각 40.0%')
@@ -217,19 +315,40 @@ class PublicBrief(unittest.TestCase):
         self.assertEqual(page.locator('#archiveTable tbody tr td:first-child').all_inner_texts()[:7],
                          ['1','2','3','4','4','6','7'])
 
-    def test_invalid_archive_retry_preserves_selected_province(self):
+    def test_invalid_archive_with_matching_integrity_still_hides_scores(self):
         page = self.page
         archive = json.loads((DIST/'data/research_scores.json').read_text(encoding='utf-8'))
         archive['regions'][0]['통합Risk'] = None
-        page.route('**/data/research_scores.json',lambda r: r.fulfill(json=archive),times=1)
+        self.serve_fixture('research_scores.json', 'researchIntegrity', archive)
         page.goto(URL)
         expect(page.locator('#scoreRetry')).to_be_visible()
         expect(page.locator('.donut')).to_have_count(0)
         page.locator('#province').select_option('제주특별자치도')
-        page.locator('#scoreRetry').click()
+        page.reload()
         expect(page.locator('#mapLabel')).to_contain_text('점검 2순위')
         expect(page.locator('.donut strong')).to_have_text('43.34')
         expect(page.locator('#scoreRetry')).to_be_hidden()
+
+    def test_swapped_response_hides_scores_from_table_csv_and_report_until_retry(self):
+        page = self.page
+        archive = json.loads((DIST/'data/research_scores.json').read_bytes())
+        for row in archive['regions']:
+            row['지방청'] = {'충북': '전북', '전북': '충북'}.get(row['지방청'], row['지방청'])
+        page.route('**/data/research_scores.json', lambda r: r.fulfill(json=archive), times=1)
+        page.goto(URL+'?region=전라북도')
+        expect(page.locator('#scoreRetry')).to_be_visible()
+        expect(page.locator('#archiveTable tbody tr')).to_have_count(0)
+        expect(page.locator('#officeList button')).to_have_count(0)
+        page.locator('#archiveExport').click()
+        expect(page.locator('#archiveStatus')).to_contain_text('먼저 불러와')
+        expect(page.locator('#archiveDownload')).to_be_hidden()
+        page.locator('#briefReport').click()
+        expect(page.locator('#reportBody')).to_contain_text('연구 결과 미로딩')
+        page.locator('#scoreRetry').click()
+        expect(page.locator('#briefTitle')).to_have_text('전북 지방청 분석')
+        expect(page.locator('.donut strong')).to_have_text('42.83')
+        expect(page.locator('#reportBody')).not_to_contain_text('연구 결과 미로딩')
+        expect(page.locator('#reportBody')).to_contain_text('42.83')
 
 
 if __name__ == '__main__':

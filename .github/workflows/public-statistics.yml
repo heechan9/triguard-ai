@@ -15,12 +15,22 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install numpy pandas chardet scikit-learn
-      - run: python -m unittest discover -s tests -p 'test_score_validity.py' -v
-      - run: python -m unittest discover -s tests -p 'test_grade_validation.py' -v
-      - run: python -m scripts.validate_grades
-      - run: python -m unittest discover -s tests -p 'test_quality_lab.py' -v
-      - run: python -m unittest discover -s tests -p 'test_missing_review.py' -v
-      - run: python -m unittest discover -s tests -p 'test_joint_review.py' -v
+      - name: Run the complete Python regression suite and record its environment
+        shell: bash
+        run: |
+          set -eo pipefail
+          python --version > environment.txt
+          python -m pip freeze >> environment.txt
+          python -m unittest discover -s tests -p 'test_*.py' -v 2>&1 | tee regression.log
+          python -m scripts.validate_grades 2>&1 | tee -a regression.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-regression
+          retention-days: 14
+          path: |
+            environment.txt
+            regression.log
   windows-joint:
     runs-on: windows-latest
     timeout-minutes: 15
@@ -106,19 +116,32 @@ jobs:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -p 'test_public_statistics.py' -v
       - run: python -m unittest discover -s tests -p 'test_public_release_guard.py' -v
-      - run: python scripts/build_public_statistics.py
+      - name: Build and independently check the regional release
+        shell: bash
+        run: |
+          set -eo pipefail
+          python scripts/build_public_statistics.py 2>&1 | tee build.log
+          python -m scripts.verify_regional_evidence | tee regional-evidence.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/test_data_review.cjs tests/test_statistics_tools.cjs tests/test_dashboard_state.cjs tests/test_csv_review.cjs tests/test_csv_recheck.cjs tests/test_report_evidence.cjs tests/test_validation_trace.cjs tests/test_quality_log.cjs tests/test_quality_study.cjs tests/test_joint_ui.cjs
-      - name: Test the built public site and regional reports in Chrome
+      - name: Run every Node test and check the public site, downloads and reports
+        shell: bash
         run: |
+          set -eo pipefail
+          node --version > web.log
+          node --test tests/*.cjs 2>&1 | tee -a web.log
           python -m pip install playwright==1.62.0
-          python tests/browser/public_brief.py -v
+          python tests/browser/public_brief.py -v 2>&1 | tee -a web.log
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: public-statistics-validation
+          retention-days: 14
           path: |
+            build.log
+            web.log
+            regional-evidence.json
             dist/data/validation_report.json
             dist/data/release_manifest.json
   streamlit-review:
@@ -135,9 +158,36 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -p 'test_review_queue.py' -v
-      - run: python -m unittest discover -s tests/ui -v
-      - name: Check the local SVG map in Chrome without external page requests
+      - name: Check the Streamlit map and CSV against the archived public fixture
+        shell: bash
         run: |
+          set -eo pipefail
           python -m pip install playwright==1.62.0
-          python tests/browser/streamlit_map.py
+          python --version > streamlit.log
+          python -m pip freeze >> streamlit.log
+          python -m unittest discover -s tests -p 'test_review_queue.py' -v 2>&1 | tee -a streamlit.log
+          python -m unittest discover -s tests/ui -v 2>&1 | tee -a streamlit.log
+          python tests/browser/streamlit_map.py -v 2>&1 | tee -a streamlit.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: streamlit-regression
+          retention-days: 14
+          path: streamlit.log
+  evidence-gate:
+    if: always()
+    needs: [score-validity, windows-joint, windows-missing, windows-quality, source-validation, streamlit-review]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail if a required job failed, was cancelled or skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          jobs = json.loads(os.environ['RESULTS'])
+          for name, job in jobs.items():
+              print(name, job['result'])
+          sys.exit(0 if len(jobs) == 6 and all(job['result'] == 'success' for job in jobs.values()) else 1)
+          PY
