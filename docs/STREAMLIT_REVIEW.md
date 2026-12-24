@@ -1,10 +1,12 @@
-# 같은 점검 건수로 무엇을 더 찾고 무엇을 놓칠까?
+# Streamlit 분석 앱 사용법
+
+[기존 Streamlit 앱](https://3bz6wtqeudmpu6rpfwpzql.streamlit.app/)은 휴면 상태일 수 있고, 현재 연결된 코드 버전은 확인되지 않았다. 이 문서에 설명된 기능을 사용하려면 아래 방법으로 저장소의 코드를 직접 실행한다. 공개 통계를 조회하거나 지역별 링크를 공유하려면 [Vercel 공개 통계](https://triguard-ai.vercel.app/)를 이용한다.
 
 **점검 명단** 탭은 지금 계산한 권역 점수에서 시작한다. 왼쪽 **점검 우선순위** 모드는 이미 점수가 있는 CSV를 읽어 점검 방식을 비교한다. 두 화면 모두 기존 점수, 가중치와 등급 기준을 유지한다. 웹의 [합성 실험](JOINT_REVIEW.md)과 분리되어 있으며 이 도구에서 재학습하거나 원자료를 갱신하지 않는다.
 
 ## 내 PC에서 실행
 
-GitHub에서 받은 ZIP을 풀고 `app.py`가 있는 폴더에서 명령 프롬프트나 Anaconda Prompt를 연다. Python 3.12 환경에서 아래 명령을 실행한다. 첫 두 줄은 새 환경이 필요할 때만 실행한다.
+[최신 main ZIP 다운로드](https://github.com/heechan9/triguard-ai/archive/refs/heads/main.zip) 후 압축을 풀고 `app.py`가 있는 폴더에서 명령 프롬프트나 Anaconda Prompt를 연다. 아래 첫 두 줄은 Conda에서 새 환경을 만들 때 사용한다. 이미 Python 3.12 환경이 있다면 마지막 두 줄만 실행한다.
 
 ```bat
 conda create -n triguard-review python=3.12
@@ -13,7 +15,9 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
 ```
 
-다음에는 환경을 활성화하고 마지막 줄만 실행한다. 터미널에 표시된 로컬 주소에서 확인하고 Ctrl+C로 종료한다. 온라인 앱에 업로드하면 해당 서버에서 처리하므로 개인 식별 정보는 제외한다. 공유할 때는 내려받은 CSV와 JSON에도 대상ID가 있는지 확인한다.
+터미널에 표시된 로컬 주소에서 **지도 → 전체화면**을 눌러 상황판을 확인한다. Ctrl+C로 종료한다. 같은 버전을 다시 열 때는 환경을 활성화하고 마지막 줄만 실행한다. ZIP 사본은 자동으로 갱신되지 않으므로 새 버전이 필요하면 최신 ZIP을 별도 폴더에 푼다.
+
+온라인 앱에 업로드하면 해당 서버에서 처리하므로 개인 식별 정보는 제외한다. 공유할 때는 내려받은 CSV와 JSON에도 대상ID가 있는지 확인한다.
 
 ## 한국 지도와 전체화면
 

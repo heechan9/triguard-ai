@@ -1,10 +1,24 @@
-# Triguard AI 🛡️
+# TriGuard AI 🛡️
 
 > 감염병·병역자원 데이터 기반 지역별 병력운용 Risk Score 분석 및 조기경보 시스템
 
 ---
 
-## 공개 데모 · 분석 도구
+## 바로가기
+
+### [Vercel · 공개 통계 보기](https://triguard-ai.vercel.app/)
+
+전국 17개 시도 중 한 곳을 선택해 관할 지방청의 연도별 통계를 비교하고 링크로 공유하세요. [CSV 품질 검토](https://triguard-ai.vercel.app/quality)는 브라우저에서 처리하며 지역 점수를 다시 계산하지 않습니다.
+
+### [Streamlit · 기존 분석 앱 열기](https://3bz6wtqeudmpu6rpfwpzql.streamlit.app/)
+
+저장소의 Streamlit 앱에서는 원자료 CSV로 권역 점수를 다시 계산할 수 있습니다. **지도 → 전체화면**에서 지방청별 추이를 확인하고 **점검 명단** 탭에서 점검 건수를 정해 명단을 내려받으세요.
+
+> **[최신 버전을 내 PC에서 실행하기](docs/STREAMLIT_REVIEW.md#내-pc에서-실행)**
+>
+> 기존 온라인 앱은 휴면 상태일 수 있습니다. 이 저장소의 `main` 브랜치와 연결됐는지는 확인되지 않았습니다.
+
+## 점검과 검증 실험
 
 [Streamlit 점검 명단과 CSV 사용법](docs/STREAMLIT_REVIEW.md) · 현재 권역 점수로 명단을 만들거나 [합성 예제](examples/review_queue.csv)와 본인 CSV로 네 가지 배정 방식의 포착·누락·소요 시간을 비교합니다.
 
@@ -14,17 +28,11 @@
 
 [8가지 오프라인 검증 실험과 Windows 실행법](docs/QUALITY_LAB.md) · 합성 데이터로 동일 검토량, 지연·결측, 오경보, 순위 안정성, 측정 변동과 모델 재현을 비교합니다. 기존 점수와 운영 기준은 그대로 유지합니다.
 
-**[Triguard 기존 사이트 열기 — Vercel](https://triguard-ai.vercel.app/)**
-
-기존 Triguard 사이트의 주소입니다. 저장소의 `app.py`, `modules/`, `web/` 및 원본 데이터는 유지되어 있습니다.
-
-기존 사이트에 저장소의 최신 보안 수정이 배포됐는지는 확인되지 않았습니다. [기존 배포 상태](docs/VERCEL_DEPLOYMENT.md)
-
-[CSV 품질 검토](https://triguard-ai.vercel.app/quality)에서 두 파일의 수치 변경, 수신 시각, 관리도, 반복 측정 차이를 확인할 수 있습니다. [오프라인 사용법과 검증 범위](docs/MEASUREMENT_QUALITY.md)
+[CSV 품질 검토 사용법](docs/MEASUREMENT_QUALITY.md) · 두 파일의 수치 변경, 수신 시각, 관리도, 반복 측정 차이와 오프라인 검증 범위를 확인합니다.
 
 ## 공개 통계 화면 품질 검증
 
-현재 Vercel 배포 대상은 `public-statistics/`입니다. 지역·연도별 공개 통계, 통합 관할 조회, 원자료 안내를 제공하며, 배포 전에 원본 일치·중복·누락·전국 합계·CSV 다운로드를 자동 검사합니다. 검사 범위는 화면 하단에 표시됩니다. 기존 Streamlit 분석 도구와 현재 공개 화면의 범위는 다릅니다.
+Vercel 배포 대상은 `public-statistics/`입니다. 배포 전에 원본 일치·중복·누락·전국 합계·CSV 다운로드를 자동 검사합니다. 검사 범위는 화면 하단에 표시됩니다. [두 화면의 기능 비교](docs/FEATURE_PARITY_STATUS.md) · [배포 기록과 확인 범위](docs/VERCEL_DEPLOYMENT.md)
 
 - [강의자료 적용 및 요구사항–검증 연결표](docs/LECTURE_APPLICATION.md)
 - 검증 실행: `python scripts/validate_public_statistics.py`
@@ -45,10 +53,10 @@
 | 단계 | 프로젝트에서 한 일 | 확인 가능한 근거 |
 |---|---|---|
 | 문제 정의 | 인력·감염병·물자 지표를 지역 단위의 점검 질문으로 변환 | 위험점수 명세와 공개데이터 목록 |
-| 구현 | 12종 데이터 파싱·정규화, 위험점수 산출, 지도·상세화면·가상 시뮬레이터 구성 | `modules/`, `app.py`, `web/` |
+| 구현 | 12종 데이터 파싱·정규화, 위험점수 산출, 지도·상세화면·가상 시뮬레이터 구성 | `modules/`, `app.py`, `public-statistics/` |
 | 일반 보안 검증 | CSV 업로드의 읽기 상한·빈 입력·바이너리 차단을 자동 검사 | [업로드 보안 테스트와 한계](docs/UPLOAD_SECURITY_TESTS.md). 결과·문서 일관성 감사 및 변이 테스트는 미구현 |
 | 한계 관리 | 상관관계와 인과효과, 합성 라벨과 실제 예측을 구분 | [검증 계획](docs/CAUSAL_VALIDATION.md) |
-| 전달 | 전문가용 Streamlit과 일반 열람용 Vercel 화면으로 역할 분리 | [배포 문서](docs/VERCEL_DEPLOYMENT.md) |
+| 전달 | Vercel에서 공개 통계 조회와 공유, Streamlit에서 원자료 재분석과 점검 명단 작성 | [배포 문서](docs/VERCEL_DEPLOYMENT.md) |
 
 > **최희찬의 역할:** 서비스 방향과 요구사항을 정의하고, 공개데이터·활용 시나리오를 선정하며 결과 검토와 저장소 운영을 담당했습니다. 정규 팀 역할과 Codex 구현 범위는 [기여 기록](CONTRIBUTIONS.md)에 분리해 명시합니다.
 
@@ -118,7 +126,7 @@ flowchart TD
 
 ---
 
-## 🖥️ 대시보드 구성
+## 🖥️ Streamlit 대시보드 구성
 
 | 탭 | 내용 |
 |----|------|
@@ -138,10 +146,12 @@ Streamlit은 한국 지도로 시작합니다. **지도 → 전체화면**에서
 
 ---
 
-## ⚙️ 보조 분석 도구 실행 방법 — Streamlit
+## ⚙️ Streamlit 로컬 실행
+
+처음 설치할 때는 Python 3.12 환경에서 아래 명령으로 최신 `main`을 받습니다. Git 없이 실행하려면 [ZIP 다운로드와 실행 방법](docs/STREAMLIT_REVIEW.md#내-pc에서-실행)을 참고하세요.
 
 ```bash
-git clone https://github.com/heechan9/triguard-ai.git
+git clone --branch main https://github.com/heechan9/triguard-ai.git
 cd triguard-ai
 python -m pip install -r requirements.txt
 python -m streamlit run app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
@@ -149,9 +159,9 @@ python -m streamlit run app.py --server.address 127.0.0.1 --browser.gatherUsageS
 
 저장소의 `data/` 폴더에는 개발·재현에 사용한 공개데이터 스냅샷이 포함돼 있습니다. 최신 분석 시에는 각 기관 공식 출처에서 갱신한 CSV를 같은 폴더에 배치하면 자동 감지됩니다.
 
-### Vercel 정적 데모
+## Vercel 공개 통계 화면
 
-현재 Vercel은 `public-statistics/`의 공개 통계와 품질 검토 화면을 제공합니다. 권역별 상세 분석과 점검 우선순위는 위 명령으로 실행한 Streamlit에서 사용할 수 있습니다.
+Vercel은 `public-statistics/`를 빌드해 공개 통계와 품질 검토 화면을 제공합니다. 지역 점수는 미리 저장한 연구 결과입니다. 권역별 재분석과 점검 우선순위 비교는 Streamlit에서 실행합니다.
 
 ### 이전 정적 포트폴리오 화면
 
@@ -187,7 +197,9 @@ triguard-ai/
 
 ├── app.py                  # 메인 Streamlit 앱
 
-├── web/                    # Vercel 정적 데모
+├── public-statistics/      # Vercel 공개 통계 및 CSV 품질 검토
+
+├── web/                    # 이전 정적 포트폴리오 화면
 
 ├── scripts/export_web_data.py  # 정적 결과 스냅샷 생성
 
