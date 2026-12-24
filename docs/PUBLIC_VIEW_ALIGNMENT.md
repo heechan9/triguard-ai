@@ -24,10 +24,13 @@ Vercel은 동일 저장소의 공개 조회·공유 화면이며 Streamlit 분�
 
 ### 로컬 확인
 
-저장소 루트에서 다음 명령을 실행한다. 브라우저 검사는 Playwright와 Chrome이 필요하며 `TRIGUARD_CHROME`으로 실행 경로를 지정할 수 있다.
+저장소 루트에서 Python 3 가상환경을 활성화한 뒤 다음 명령을 실행한다. Windows에서 `python3` 명령이 없으면 가상환경의 `python`을 사용한다.
+
+브라우저 검사는 Playwright와 Chrome을 사용한다. `google-chrome`을 찾지 못하면 `TRIGUARD_CHROME`에 브라우저 실행 파일 경로를 지정하거나 Playwright 설치 후 `python3 -m playwright install chromium`을 실행한다.
 
 ```sh
-python scripts/build_public_statistics.py
+python3 -m pip install playwright==1.62.0
+python3 scripts/build_public_statistics.py
 node --test tests/*.cjs
-python tests/browser/public_brief.py
+python3 tests/browser/public_brief.py -v
 ```

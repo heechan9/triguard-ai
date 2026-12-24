@@ -17,7 +17,7 @@ class PublicBrief(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not (DIST / 'index.html').is_file():
-            raise RuntimeError('Run python scripts/build_public_statistics.py first')
+            raise RuntimeError('Run python3 scripts/build_public_statistics.py first')
         manager = sync_playwright().start()
         cls.addClassCleanup(manager.stop)
         chrome = os.environ.get('TRIGUARD_CHROME') or shutil.which('google-chrome')
@@ -42,6 +42,18 @@ class PublicBrief(unittest.TestCase):
             route.abort()
         else:
             route.fulfill(path=target)
+
+    def test_office_headers_align_with_names_and_keep_numbers_right_aligned(self):
+        page = self.page
+        page.goto(URL)
+        expect(page.locator('#archiveTable tbody tr')).to_have_count(14)
+        for selector, column in [('#statisticsTable', 1), ('#archiveTable tbody', 2)]:
+            body = page.locator(selector)
+            table = body.locator('xpath=ancestor::table')
+            expect(table.locator(f'thead th:nth-child({column})')).to_have_text('지방청')
+            for row in (table.locator('thead tr'), body.locator('tr').first):
+                expect(row.locator(f'th:nth-child({column})')).to_have_css('text-align', 'left')
+                expect(row.locator(f':scope > :nth-child({column+1})')).to_have_css('text-align', 'right')
 
     def test_keyboard_and_pointer_agree_for_all_provinces(self):
         page = self.page

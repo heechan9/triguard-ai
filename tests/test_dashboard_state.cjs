@@ -16,6 +16,7 @@ const offices = {
 function snapshot() {
   const names = ['경기북부','경인','제주','광주전남','경남'];
   return {
+    source:'web/data/risk_snapshot.json', source_sha256:'ab'.repeat(32),
     generated_at:'2026-09-02T00:00:00Z', weights:{인력:.4,감염병:.4,물자:.2}, limitations:[],
     regions:names.map((지방청,i) => {
       const score = [0,20,40,40,50][i];
@@ -25,10 +26,11 @@ function snapshot() {
 }
 test('Archived rankings preserve tied positions, order and the unmodified input', () => {
   const data = snapshot();
+  const original = structuredClone(data);
   const rows = brief.rank(data, offices);
   assert.deepEqual(rows.map(r => r.rank),[1,2,2,4,5]);
   assert.deepEqual(rows.map(r => r.office),['경남','광주전남','제주','경인','경기북부']);
-  assert.equal(data.regions[0].지방청,'경기북부');
+  assert.deepEqual(data, original);
   assert.ok(rows.at(-1).parts.every(p => p.share === null));
 });
 test('Shares use the sum of weighted components independently of rounded display scores', () => {
@@ -39,7 +41,18 @@ test('Shares use the sum of weighted components independently of rounded display
   assert.deepEqual(row.parts.map(p=>p.share.toFixed(1)),['76.6','14.4','9.0']);
   assert.ok(Math.abs(row.parts.reduce((tot, p) => tot+p.share,0)-100)<1e-9);
 });
-test('No ranking for mismatched offices, grades, weights, sources or invalid measurements', () => {
+test('A ranking requires the archived source path and a well-formed source digest', () => {
+  for (const mutate of [
+    d => delete d.source, d => d.source='other.json',
+    d => delete d.source_sha256, d => d.source_sha256=null,
+    d => d.source_sha256='a'.repeat(63), d => d.source_sha256='x'.repeat(64),
+  ]) {
+    const data = snapshot();
+    mutate(data);
+    assert.throws(() => brief.rank(data,offices), /출처/);
+  }
+});
+test('No ranking for mismatched offices, grades, weights or invalid measurements', () => {
   for (const mutate of [
     d => d.regions.pop(), d => d.regions[0].지방청='경인', d => d.regions[0].지방청='미상',
     d => d.regions[0].인력Risk=NaN, d => d.regions[0].감염병DC=null, d => d.regions[0].통합Risk=1,

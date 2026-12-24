@@ -21,6 +21,11 @@ const ResearchBrief = (() => {
   function rank(snapshot, offices) {
     const names = new Set(Object.values(offices).flat());
     const rows = snapshot.regions;
+    // Validate the exporter's source fields before displaying them as provenance.
+    if (snapshot.source !== 'web/data/risk_snapshot.json' ||
+        typeof snapshot.source_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(snapshot.source_sha256)) {
+      throw Error('연구 결과 출처 형식 오류');
+    }
     if (!Array.isArray(rows) || rows.length !== names.size ||
         !Array.isArray(snapshot.limitations) || typeof snapshot.generated_at !== 'string' ||
         !Number.isFinite(Date.parse(snapshot.generated_at)) || Object.keys(snapshot.weights ?? {}).length !== 3 ||

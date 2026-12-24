@@ -111,6 +111,10 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/test_data_review.cjs tests/test_statistics_tools.cjs tests/test_dashboard_state.cjs tests/test_csv_review.cjs tests/test_csv_recheck.cjs tests/test_report_evidence.cjs tests/test_validation_trace.cjs tests/test_quality_log.cjs tests/test_quality_study.cjs tests/test_joint_ui.cjs
+      - name: Test the built public site and regional reports in Chrome
+        run: |
+          python -m pip install playwright==1.62.0
+          python tests/browser/public_brief.py -v
       - uses: actions/upload-artifact@v4
         with:
           name: public-statistics-validation

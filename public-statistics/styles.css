@@ -34,6 +34,9 @@ table {width:100%;border-collapse:collapse;font-size:14px}
 caption {text-align:left;color:var(--muted);padding:8px 0}
 th,td {padding:12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 th {background:var(--navy-900);color:#304c63}
+.table-panel thead th:first-child,
+#archiveTable thead th:nth-child(2),
+.report-table-wrap thead th:first-child {text-align:left}
 tbody tr:hover {background:#eefaf7}
 .map-detail dl {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:12px 0}
 .map-detail dl div {padding:12px;background:var(--navy-900)}
