@@ -61,6 +61,7 @@ class PublicBrief(unittest.TestCase):
             self.assertEqual(page.locator('#province').input_value(), name)
         page.locator('[data-province="전라남도"]').press('Space')
         expect(page.locator('.province.selected')).to_have_count(2)
+        expect(page.locator('.province[aria-pressed=true]')).to_have_attribute('data-province', '전라남도')
         page.locator('[data-office="광주전남"]').click()
         expect(page.locator('#province')).to_have_value('전라남도')
 
@@ -118,6 +119,91 @@ class PublicBrief(unittest.TestCase):
             self.assertEqual(page.evaluate('document.documentElement.scrollWidth'),width)
             box = page.locator('#mapLabel').bounding_box()
             self.assertLessEqual(box['x'] + box['width'], width + 1)
+
+    def test_delayed_inputs_refresh_preview_before_print(self):
+        page = self.page
+        report = page.locator('#reportBody')
+        for source, marker in [('research_scores','연구 결과 미로딩'),
+                               ('agencies','기관 자료 0/11종 로드'),
+                               ('validation_report','확인 필요: 배포 보고서')]:
+            with self.subTest(source=source):
+                pending = []
+                file = source + '.json'
+                page.route('**/data/' + file, lambda route: pending.append(route), times=1)
+                page.goto(URL, wait_until='domcontentloaded')
+                page.locator('#briefReport').click()
+                expect(report).to_contain_text(marker)
+                self.assertEqual(len(pending), 1)
+                pending[0].fulfill(path=DIST / 'data' / file)
+                expect(report).not_to_contain_text(marker)
+                expect(page.locator('#reportUpdates')).to_contain_text('반영')
+                page.wait_for_load_state('networkidle')
+                page.evaluate("""() => {
+                    window.print = () => { window.printed = document.querySelector('#reportBody').innerHTML };
+                    new MutationObserver(() => {window.regenerated = true})
+                        .observe(document.querySelector('#reportBody'), {childList:true});
+                }""")
+                shown = report.inner_html()
+                for selector in ('#printHere','#reportPrint'):
+                    page.locator(selector).click()
+                    self.assertEqual(page.evaluate('window.printed'),shown)
+                    self.assertFalse(page.evaluate('Boolean(window.regenerated)'))
+
+    def test_history_restores_link_and_preserves_preview_on_hash_only(self):
+        page = self.page
+        page.goto(URL+'?region=서울특별시&year=2019&tab=map', wait_until='networkidle')
+        page.locator('.intro-links a[href="#brief"]').click()
+        page.locator('#province').select_option('경기도')
+        page.locator('#briefOffice').select_option('경기북부')
+        page.locator('#year').select_option('2024')
+        page.locator('#tab-guide').click()
+        page.locator('#briefReport').click()
+        page.go_back()
+        expect(page.locator('#reportPreview')).to_be_hidden()
+        expect(page.locator('#province')).to_have_value('서울특별시')
+        expect(page.locator('#year')).to_have_value('2019')
+        expect(page.locator('#panel-map')).to_be_visible()
+        page.go_forward()
+        expect(page.locator('#province')).to_have_value('경기도')
+        expect(page.locator('#briefOffice')).to_have_value('경기북부')
+        expect(page.locator('#year')).to_have_value('2024')
+        expect(page.locator('#panel-guide')).to_be_visible()
+        self.assertEqual(urlsplit(page.url).query,urlsplit(page.locator('#shareURL').input_value()).query)
+        page.locator('#briefReport').click()
+        page.locator('a[href="#methods"]').click()
+        page.go_back()
+        expect(page.locator('#reportPreview')).to_be_visible()
+
+    def test_unknown_or_swapped_map_code_fails_before_selection_and_recovers(self):
+        page = self.page
+        for bad_code in ['99','21']:
+            geo = json.loads((DIST/'data/korea_provinces.json').read_text(encoding='utf-8'))
+            seoul = next(f for f in geo['features'] if f['properties']['name']=='서울특별시')
+            seoul['properties']['code'] = bad_code
+            page.route('**/data/korea_provinces.json',lambda r: r.fulfill(json=geo),times=1)
+            page.goto(URL+'?region=서울특별시')
+            expect(page.locator('#retry')).to_be_visible()
+            expect(page.locator('#province')).to_be_disabled()
+            expect(page.locator('#briefReport')).to_be_disabled()
+            expect(page.locator('.province')).to_have_count(0)
+            page.locator('#retry').click()
+            expect(page.locator('#mapLabel')).to_contain_text('서울 지방청')
+            expect(page.locator('.province')).to_have_count(17)
+
+    def test_equal_contributions_and_tie_at_fourth_position(self):
+        archive = json.loads((DIST/'data/research_scores.json').read_text(encoding='utf-8'))
+        rows = sorted(archive['regions'],key=lambda row: -row['통합Risk'])
+        for index, row in enumerate(rows):
+            value = [50,48,47,46,46,42.994,42.991][index] if index < 7 else 40
+            row.update({'인력Risk':value,'감염병DC':value,'물자Risk':value,'통합Risk':value,'위험등급':'주의'})
+        page = self.page
+        page.route('**/data/research_scores.json',lambda r:r.fulfill(json=archive))
+        page.goto(URL)
+        expect(page.locator('#officeList button:visible')).to_have_count(5)
+        expect(page.locator('.finding')).to_contain_text('감염병·인력 지표가 통합 점수의 각각 40.0%')
+        expect(page.locator('.ranking .fine')).to_contain_text('반올림 전')
+        self.assertEqual(page.locator('#archiveTable tbody tr td:first-child').all_inner_texts()[:7],
+                         ['1','2','3','4','4','6','7'])
 
     def test_invalid_archive_retry_preserves_selected_province(self):
         page = self.page

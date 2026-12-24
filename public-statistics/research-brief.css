@@ -85,8 +85,8 @@
 }
 #officeList button::after {content:"";width:.4em;height:.4em;border:solid currentColor;border-width:1px 1px 0 0;transform:rotate(45deg);justify-self:end;opacity:.65}
 #officeList button[aria-pressed=true] {background:#e6f7f3;box-shadow:inset 3px 0 #00b393;color:var(--cyan);font-weight:700;--bar:#00af95}
-#officeList:not(.expanded) button:nth-child(n+5):not([aria-pressed=true]) {display:none}
-#officeList:not(.expanded) button:nth-child(n+5)[aria-pressed=true] {border-top:1px dashed #87aea8}
+#officeList:not(.expanded) button[data-top=false]:not([aria-pressed=true]) {display:none}
+#officeList:not(.expanded) button[data-top=false][aria-pressed=true] {border-top:1px dashed #87aea8}
 #officeList button:hover {background:#f1f8fb}
 .position {font-size:.9em}
 [aria-pressed=false] .position {color:#536e85}

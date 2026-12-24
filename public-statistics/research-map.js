@@ -4,11 +4,16 @@
 // Boundary geometry comes from the existing, local 17-province GeoJSON.
 const ResearchMap = (() => {
   const anchors = {
-    11:[248,106], 21:[384,297], 22:[352,244], 23:[228,115], 24:[239,300],
-    25:[275,205], 26:[396,268], 29:[266,187], 31:[273,130], 32:[337,86],
-    33:[301,170], 34:[232,188], 35:[253,253], 36:[248,328], 37:[372,197],
-    38:[327,282], 39:[220,444],
+    11:['서울특별시',248,106], 21:['부산광역시',384,297], 22:['대구광역시',352,244],
+    23:['인천광역시',228,115], 24:['광주광역시',239,300], 25:['대전광역시',275,205],
+    26:['울산광역시',396,268], 29:['세종특별자치시',266,187], 31:['경기도',273,130],
+    32:['강원도',337,86], 33:['충청북도',301,170], 34:['충청남도',232,188],
+    35:['전라북도',253,253], 36:['전라남도',248,328], 37:['경상북도',372,197],
+    38:['경상남도',327,282], 39:['제주특별자치도',220,444],
   };
+  function hasAnchor({properties:{code,name}}) {
+    return typeof code === 'string' && Object.hasOwn(anchors, code) && anchors[code][0] === name;
+  }
   const svg = (type, attrs) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', type);
     for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
@@ -91,11 +96,12 @@ const ResearchMap = (() => {
       if (p.dataset.province === name) anchor = anchors[p.dataset.code];
       if (active) shape += p.getAttribute('d');
       p.classList.toggle('selected',active);
-      p.setAttribute('aria-pressed',String(active));
+      p.setAttribute('aria-pressed',String(p.dataset.province === name));
     }
     root.querySelector('#raised').setAttribute('d',shape);
-    const x = 13 + anchor[0]*1.31;
-    const y = anchor[1]*1.036 - 4;
+    const [,lonX,latY] = anchor;
+    const x = 13 + lonX*1.31;
+    const y = latY*1.036 - 4;
     // Keep the callout clear of the offshore islands at the label edge.
     const endY = y < 175 ? 64 : Math.max(170, Math.min(y-44,436));
     root.querySelector('.leader path').setAttribute('d',`M${x},${y} L597,${endY} H664`);
@@ -112,5 +118,5 @@ const ResearchMap = (() => {
     label.querySelector('strong').textContent = office+' 지방청';
     label.hidden = false;
   }
-  return {draw,highlight};
+  return {draw,highlight,hasAnchor};
 })();

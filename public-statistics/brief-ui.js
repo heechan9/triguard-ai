@@ -8,7 +8,7 @@ const BriefView = (() => {
     const date = new Date(researchScores.generated_at).toLocaleDateString('ko-KR', {timeZone:'Asia/Seoul'});
     $('#briefDate').textContent = date + ' 산출 / ';
     $('#officeList').innerHTML = rankedOffices.map(row =>
-      `<button type="button" data-office="${esc(row.office)}" disabled>
+      `<button type="button" data-office="${esc(row.office)}" data-top="${row.rank <= 4}" disabled>
         <span class="position">${String(row.rank).padStart(2,'0')}<span class="sr-only">순위</span></span>
         <b>${esc(row.office)}</b>${meter(row.score)}
         <span class="points">${row.score.toFixed(2)}점</span>
@@ -26,8 +26,10 @@ const BriefView = (() => {
 
   function composition(row) {
     const biggest = row.parts.reduce((a,b) => a.points >= b.points ? a : b);
+    const leaders = row.parts.filter(p => p.points === biggest.points).map(p => p.name);
+    const each = leaders.length > 1 ? '각각 ' : '';
     const sentence = biggest.share === null ? '모든 항목이 0점이라 비중을 계산할 수 없습니다.' :
-      `${biggest.name} 지표가 통합 점수의 ${percent(biggest)}를 차지합니다.`;
+      `${leaders.join('·')} 지표가 통합 점수의 ${each}${percent(biggest)}를 차지합니다.`;
     const [health, staff] = row.parts;
     const end = health.share + staff.share;
     const background = health.share === null ? 'var(--track)' :

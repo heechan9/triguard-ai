@@ -37,6 +37,7 @@ async function loadValidationReport() {
   } finally {
     ValidationTrace.render(validationReport, data);
     retry.disabled = false;
+    window.refreshOpenReport?.();
   }
 }
 let selected, selectedOffice;
@@ -94,6 +95,24 @@ function renderYear() {
   selectRegion(selected);
 }
 
+function restoreSelection() {
+  if (!data) return;
+  const years = [...$('#year').options].map(option => Number(option.value));
+  const {region, year, tab} = DashboardState.read(location.search, Object.keys(offices), years);
+  const preferred = new URLSearchParams(location.search).get('office');
+  const office = ResearchBrief.officeIn(region, preferred, offices);
+  const target = document.getElementById('tab-' + tab);
+  // A change of section alone must not invalidate an open regional report.
+  if (region === selected && office === selectedOffice && String(year) === $('#year').value &&
+      target.getAttribute('aria-selected') === 'true') return;
+  selected = region;
+  selectedOffice = office;
+  $('#year').value = String(year);
+  renderYear();
+  activateTab(target);
+}
+window.addEventListener('popstate', restoreSelection);
+
 async function load() {
   $('#retry').hidden = true;
   $('#loadStatus').textContent = '통계를 불러오는 중입니다.';
@@ -102,7 +121,7 @@ async function load() {
     if(responses.some((r) => !r.ok)) throw new Error('자료 응답 오류');
     const [snapshot,geo] = await Promise.all(responses.map((r) => r.json()));
     const provinces = new Set(geo.features.map(f => f.properties.name));
-    if (!snapshot.rows?.length || provinces.size !== geo.features.length ||
+    if (!snapshot.rows?.length || !geo.features.every(ResearchMap.hasAnchor) || provinces.size !== geo.features.length ||
         provinces.size !== Object.keys(offices).length || !Object.keys(offices).every(p => provinces.has(p))) {
       throw new Error('통계 또는 지도 관할 오류');
     }
@@ -113,12 +132,8 @@ async function load() {
     $('#sourceDate').textContent = data.date_note;
     $('#sourceName').textContent = data.source;
     $('#sourceLink').href = 'https://github.com/heechan9/triguard-ai/blob/main/data/'+encodeURIComponent(data.source);
-    const initial = DashboardState.read(location.search,geo.features.map(f=>f.properties.name),[...new Set(data.rows.map(r=>r.year))].sort((a,b)=>b-a));
-    selected=initial.region; $('#year').value=String(initial.year);
-    selectedOffice = ResearchBrief.officeIn(selected, new URLSearchParams(location.search).get('office'), offices);
     ResearchMap.draw(geo, name => selectRegion(name));
-    renderYear();
-    activateTab(document.getElementById('tab-'+initial.tab));
+    restoreSelection();
     loadValidationReport();
     $('#loadStatus').hidden = true;
     $('#prepareReport').disabled = $('#briefReport').disabled = false;
@@ -178,6 +193,8 @@ async function loadAgencies() {
     $('#agencyNote').textContent = '다시 불러오기를 눌러 주세요.';
     $('#agencyRetry').hidden = false;
     console.error(error);
+  } finally {
+    window.refreshOpenReport?.();
   }
 }
 $('#agencyDataset').addEventListener('change', () => { agencyPage = 0; $('#agencySearch').value = ''; renderAgency(); });
@@ -288,6 +305,8 @@ async function loadResearch() {
     renderPublicContext();
     $('#researchScore').innerHTML = '<h3>통합 리스크 스코어</h3><p>기존 연구 결과를 불러오지 못했습니다. 0점으로 대체하지 않습니다.</p>';
     $('#scoreRetry').hidden = false;
+  } finally {
+    window.refreshOpenReport?.();
   }
 }
 $('#scoreRetry').addEventListener('click',loadResearch);
